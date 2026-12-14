@@ -4,7 +4,11 @@ import { apiFetch, clearAuthToken, setAuthToken } from '../lib/api.ts';
 import { disconnectSocket, getSocket } from '../lib/socket.ts';
 import { queryClient } from '../lib/queryClient.ts';
 import { invalidateUserQueries } from '../lib/queries.ts';
-import { cleanupDesktopPushOnLogout } from '../services/pushService.ts';
+import {
+  cleanupDesktopPushOnLogout,
+  getDesktopPushState,
+  isDesktopPushSupported,
+} from '../services/pushService.ts';
 
 function clearTenantStorage() {
   if (typeof window === 'undefined') return;
@@ -114,6 +118,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setDirectory(data.directory || []);
         if (user?.id && !user.isSuperAdmin) {
           getSocket(user.id);
+          if (isDesktopPushSupported() && Notification.permission === 'granted') {
+            void getDesktopPushState(user.id);
+          }
         }
       } else if (res.status === 401) {
         resetSessionState();

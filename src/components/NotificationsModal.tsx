@@ -34,15 +34,15 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
   });
 
   useEffect(() => {
-    if (!isOpen || currentUser?.isSuperAdmin || pushPromptDismissed) return;
+    if (!isOpen || !currentUser?.id || currentUser?.isSuperAdmin || pushPromptDismissed) return;
     let active = true;
-    getDesktopPushState().then((s) => {
+    getDesktopPushState(currentUser.id).then((s) => {
       if (active) setPushState(s);
     });
     return () => {
       active = false;
     };
-  }, [isOpen, currentUser?.isSuperAdmin, pushPromptDismissed]);
+  }, [isOpen, currentUser?.id, currentUser?.isSuperAdmin, pushPromptDismissed]);
 
   const { data, isLoading: loading } = useNotificationsQuery(currentUser?.id);
   const notifications = data?.notifications || [];
@@ -297,10 +297,10 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                   onClick={async () => {
                     setEnablingPush(true);
                     try {
-                      const next = await enableDesktopPush();
+                      const next = await enableDesktopPush(currentUser?.id);
                       setPushState(next);
                     } catch {
-                      const refreshed = await getDesktopPushState();
+                      const refreshed = await getDesktopPushState(currentUser?.id);
                       setPushState(refreshed);
                     } finally {
                       setEnablingPush(false);

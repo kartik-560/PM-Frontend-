@@ -5,7 +5,31 @@ export interface DesktopPushState {
   serverEnabled: boolean;
   permission: NotificationPermission | 'unsupported';
   subscribed: boolean;
+  accountEnabled: boolean;
   subscriptionCount: number;
+}
+
+const PUSH_PREF_KEY_PREFIX = 'pm_desktop_push_pref_';
+
+function getSavedDesktopPushPreference(userId?: string | null): boolean | null {
+  if (typeof window === 'undefined' || !userId) return null;
+  try {
+    const raw = window.localStorage.getItem(`${PUSH_PREF_KEY_PREFIX}${userId}`);
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function setSavedDesktopPushPreference(userId: string | undefined | null, enabled: boolean): void {
+  if (typeof window === 'undefined' || !userId) return;
+  try {
+    window.localStorage.setItem(`${PUSH_PREF_KEY_PREFIX}${userId}`, enabled ? 'true' : 'false');
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export function isDesktopPushSupported(): boolean {
@@ -28,8 +52,21 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
   return outputArray;
 }
 
+async function findExistingSwRegistration(): Promise<ServiceWorkerRegistration | undefined> {
+  const byRoot = await navigator.serviceWorker.getRegistration('/');
+  if (byRoot) return byRoot;
+
+  const all = await navigator.serviceWorker.getRegistrations();
+  return all.find(
+    (reg) =>
+      reg.active?.scriptURL?.endsWith('/sw.js') ||
+      reg.waiting?.scriptURL?.endsWith('/sw.js') ||
+      reg.installing?.scriptURL?.endsWith('/sw.js')
+  );
+}
+
 async function getServiceWorkerRegistration(): Promise<ServiceWorkerRegistration> {
-  const existing = await navigator.serviceWorker.getRegistration('/sw.js');
+  const existing = await findExistingSwRegistration();
   if (existing) return existing;
   return navigator.serviceWorker.register('/sw.js', { scope: '/' });
 }
@@ -37,7 +74,7 @@ async function getServiceWorkerRegistration(): Promise<ServiceWorkerRegistration
 export async function getActiveBrowserPushEndpoint(): Promise<string | null> {
   if (!isDesktopPushSupported()) return null;
   try {
-    const reg = await navigator.serviceWorker.getRegistration('/sw.js');
+    const reg = await findExistingSwRegistration();
     if (!reg) return null;
     const sub = await reg.pushManager.getSubscription();
     return sub?.endpoint ?? null;
@@ -46,13 +83,18 @@ export async function getActiveBrowserPushEndpoint(): Promise<string | null> {
   }
 }
 
-export async function getDesktopPushState(): Promise<DesktopPushState> {
+export async function getDesktopPushState(
+  userId?: string | null,
+  options?: { skipAutoResubscribe?: boolean }
+): Promise<DesktopPushState> {
+  const savedPref = getSavedDesktopPushPreference(userId);
   if (!isDesktopPushSupported()) {
     return {
       supported: false,
       serverEnabled: false,
       permission: 'unsupported',
       subscribed: false,
+      accountEnabled: savedPref === true,
       subscriptionCount: 0,
     };
   }
@@ -69,16 +111,43 @@ export async function getDesktopPushState(): Promise<DesktopPushState> {
         serverEnabled: false,
         permission,
         subscribed: false,
+        accountEnabled: savedPref === true,
         subscriptionCount: 0,
       };
     }
     const data = await res.json();
+    const serverEnabled = Boolean(data.enabled);
+    const subscriptionCount = Number(data.subscriptionCount || 0);
+    const accountEnabled = Boolean(subscriptionCount > 0 || savedPref === true);
+    const isBrowserSubscribed = Boolean(data.subscribed && endpoint && permission === 'granted');
+
+    // If the user previously enabled Desktop Push and browser permission is already granted,
+    // silently restore the browser/DB subscription on refresh or re-login without prompting.
+    if (
+      !options?.skipAutoResubscribe &&
+      serverEnabled &&
+      permission === 'granted' &&
+      accountEnabled &&
+      !isBrowserSubscribed
+    ) {
+      try {
+        return await enableDesktopPush(userId);
+      } catch {
+        // Fall through and report accurate account vs browser state
+      }
+    }
+
+    if (isBrowserSubscribed && userId) {
+      setSavedDesktopPushPreference(userId, true);
+    }
+
     return {
       supported: true,
-      serverEnabled: Boolean(data.enabled),
+      serverEnabled,
       permission,
-      subscribed: Boolean(data.subscribed && endpoint && permission === 'granted'),
-      subscriptionCount: Number(data.subscriptionCount || 0),
+      subscribed: isBrowserSubscribed,
+      accountEnabled,
+      subscriptionCount,
     };
   } catch {
     return {
@@ -86,12 +155,13 @@ export async function getDesktopPushState(): Promise<DesktopPushState> {
       serverEnabled: false,
       permission,
       subscribed: false,
+      accountEnabled: savedPref === true,
       subscriptionCount: 0,
     };
   }
 }
 
-export async function enableDesktopPush(): Promise<DesktopPushState> {
+export async function enableDesktopPush(userId?: string | null): Promise<DesktopPushState> {
   if (!isDesktopPushSupported()) {
     throw new Error('Desktop notifications are not supported by this browser.');
   }
@@ -146,17 +216,25 @@ export async function enableDesktopPush(): Promise<DesktopPushState> {
     throw new Error(saveData.error || 'Failed to save push subscription.');
   }
 
-  return getDesktopPushState();
+  if (userId) {
+    setSavedDesktopPushPreference(userId, true);
+  }
+
+  return getDesktopPushState(userId, { skipAutoResubscribe: true });
 }
 
-export async function disableDesktopPush(): Promise<DesktopPushState> {
+export async function disableDesktopPush(userId?: string | null): Promise<DesktopPushState> {
+  if (userId) {
+    setSavedDesktopPushPreference(userId, false);
+  }
+
   if (!isDesktopPushSupported()) {
-    return getDesktopPushState();
+    return getDesktopPushState(userId, { skipAutoResubscribe: true });
   }
 
   const endpoint = await getActiveBrowserPushEndpoint();
   try {
-    const reg = await navigator.serviceWorker.getRegistration('/sw.js');
+    const reg = await findExistingSwRegistration();
     const sub = reg ? await reg.pushManager.getSubscription() : null;
     if (sub) {
       await sub.unsubscribe().catch(() => {});
@@ -171,7 +249,7 @@ export async function disableDesktopPush(): Promise<DesktopPushState> {
     body: JSON.stringify(endpoint ? { endpoint } : {}),
   }).catch(() => {});
 
-  return getDesktopPushState();
+  return getDesktopPushState(userId, { skipAutoResubscribe: true });
 }
 
 export async function sendTestDesktopPush(): Promise<{ sent: number }> {
@@ -189,7 +267,7 @@ export async function cleanupDesktopPushOnLogout(): Promise<string | null> {
   const endpoint = await getActiveBrowserPushEndpoint();
   if (!endpoint) return null;
   try {
-    const reg = await navigator.serviceWorker.getRegistration('/sw.js');
+    const reg = await findExistingSwRegistration();
     const sub = reg ? await reg.pushManager.getSubscription() : null;
     if (sub) {
       await sub.unsubscribe().catch(() => {});

@@ -56,6 +56,7 @@ export interface User {
   avatarUrl: string | null;
   isSignupCompleted?: boolean;
   isOnLeave?: boolean;
+  desktopPushEnabled?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }

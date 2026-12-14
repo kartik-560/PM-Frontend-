@@ -31,7 +31,7 @@ import {
 
 export const SettingsView: React.FC = () => {
   const navigate = useNavigate();
-  const { currentUser, company, isSuperAdmin } = useAuth();
+  const { currentUser, company, isSuperAdmin, refreshUser } = useAuth();
   const { theme, setTheme } = useTheme();
   const [emailAlerts, setEmailAlerts] = useState(true);
   const [pushAlerts, setPushAlerts] = useState(true);
@@ -46,16 +46,31 @@ export const SettingsView: React.FC = () => {
     text: string;
   } | null>(null);
 
+  // Sync notification preferences when currentUser loads or updates
   useEffect(() => {
-    if (isSuperAdmin) return;
+    if (!currentUser?.id || typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem(`pm_notif_prefs_${currentUser.id}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed.emailAlerts === 'boolean') setEmailAlerts(parsed.emailAlerts);
+        if (typeof parsed.pushAlerts === 'boolean') setPushAlerts(parsed.pushAlerts);
+      }
+    } catch {
+      // ignore malformed storage
+    }
+  }, [currentUser?.id]);
+
+  useEffect(() => {
+    if (isSuperAdmin || !currentUser?.id) return;
     let active = true;
-    getDesktopPushState().then((state) => {
+    getDesktopPushState(currentUser.id).then((state) => {
       if (active) setDesktopPush(state);
     });
     return () => {
       active = false;
     };
-  }, [isSuperAdmin]);
+  }, [isSuperAdmin, currentUser?.id, currentUser?.desktopPushEnabled]);
 
   const handleToggleDesktopPush = async () => {
     if (pushBusy || !desktopPush?.supported || !desktopPush.serverEnabled) return;
@@ -63,9 +78,10 @@ export const SettingsView: React.FC = () => {
     setPushFeedback(null);
     try {
       const next = desktopPush.subscribed
-        ? await disableDesktopPush()
-        : await enableDesktopPush();
+        ? await disableDesktopPush(currentUser?.id)
+        : await enableDesktopPush(currentUser?.id);
       setDesktopPush(next);
+      await refreshUser();
       setPushFeedback({
         type: 'success',
         text: next.subscribed
@@ -77,7 +93,7 @@ export const SettingsView: React.FC = () => {
         type: 'error',
         text: err?.message || 'Failed to update desktop notification settings.',
       });
-      const refreshed = await getDesktopPushState();
+      const refreshed = await getDesktopPushState(currentUser?.id);
       setDesktopPush(refreshed);
     } finally {
       setPushBusy(false);
@@ -126,7 +142,22 @@ export const SettingsView: React.FC = () => {
     return () => clearTimeout(timer);
   }, [resendCooldown]);
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (currentUser?.id && typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(
+          `pm_notif_prefs_${currentUser.id}`,
+          JSON.stringify({ emailAlerts, pushAlerts })
+        );
+      } catch {
+        // ignore storage errors
+      }
+      if (!isSuperAdmin) {
+        const refreshed = await getDesktopPushState(currentUser.id);
+        setDesktopPush(refreshed);
+      }
+      await refreshUser();
+    }
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2000);
   };
@@ -439,13 +470,18 @@ export const SettingsView: React.FC = () => {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-4">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <p className="text-sm font-medium text-ink">Desktop Push Notifications</p>
-                        {desktopPush?.subscribed && (
+                        {desktopPush?.subscribed ? (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-accent-soft text-accent border border-accent-border">
                             Active
                           </span>
-                        )}
+                        ) : (desktopPush?.accountEnabled || currentUser?.desktopPushEnabled) &&
+                          desktopPush?.permission !== 'denied' ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-subtle text-accent border border-accent-border">
+                            Enabled in account — click to activate on this browser
+                          </span>
+                        ) : null}
                       </div>
                       <p className="text-xs text-muted mt-0.5">
                         {!desktopPush?.supported
@@ -453,14 +489,16 @@ export const SettingsView: React.FC = () => {
                           : !desktopPush.serverEnabled
                             ? 'Desktop Web Push is not configured on this server.'
                             : desktopPush.permission === 'denied'
-                              ? 'Notifications are blocked in your browser site settings.'
+                              ? 'Notifications are blocked in Chrome site settings. Enable them in your browser site permissions to receive alerts on this device.'
                               : 'Receive OS desktop alerts even on another tab or when the portal is closed.'}
                       </p>
                     </div>
                     <button
                       type="button"
                       role="switch"
-                      aria-checked={Boolean(desktopPush?.subscribed)}
+                      aria-checked={Boolean(
+                        desktopPush?.subscribed ?? currentUser?.desktopPushEnabled
+                      )}
                       disabled={
                         pushBusy ||
                         !desktopPush?.supported ||
@@ -469,14 +507,16 @@ export const SettingsView: React.FC = () => {
                       }
                       onClick={handleToggleDesktopPush}
                       className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
-                        desktopPush?.subscribed
+                        (desktopPush?.subscribed ?? currentUser?.desktopPushEnabled)
                           ? 'bg-brand border-[#C22B69]'
                           : 'bg-surface-subtle border-line'
                       }`}
                     >
                       <span
                         className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                          desktopPush?.subscribed ? 'translate-x-5' : 'translate-x-0'
+                          (desktopPush?.subscribed ?? currentUser?.desktopPushEnabled)
+                            ? 'translate-x-5'
+                            : 'translate-x-0'
                         }`}
                       />
                     </button>
@@ -742,13 +782,18 @@ export const SettingsView: React.FC = () => {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-4">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <p className="text-sm font-medium text-ink">Desktop Push Notifications</p>
-                        {desktopPush?.subscribed && (
+                        {desktopPush?.subscribed ? (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-accent-soft text-accent border border-accent-border">
                             Active
                           </span>
-                        )}
+                        ) : (desktopPush?.accountEnabled || currentUser?.desktopPushEnabled) &&
+                          desktopPush?.permission !== 'denied' ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-subtle text-accent border border-accent-border">
+                            Enabled in account — click to activate on this browser
+                          </span>
+                        ) : null}
                       </div>
                       <p className="text-xs text-muted mt-0.5">
                         {!desktopPush?.supported
@@ -756,14 +801,16 @@ export const SettingsView: React.FC = () => {
                           : !desktopPush.serverEnabled
                             ? 'Desktop Web Push is not configured on this server.'
                             : desktopPush.permission === 'denied'
-                              ? 'Notifications are blocked in your browser site settings.'
+                              ? 'Notifications are blocked in Chrome site settings. Enable them in your browser site permissions to receive alerts on this device.'
                               : 'Receive OS desktop alerts even on another tab or when the portal is closed.'}
                       </p>
                     </div>
                     <button
                       type="button"
                       role="switch"
-                      aria-checked={Boolean(desktopPush?.subscribed)}
+                      aria-checked={Boolean(
+                        desktopPush?.subscribed ?? currentUser?.desktopPushEnabled
+                      )}
                       disabled={
                         pushBusy ||
                         !desktopPush?.supported ||
@@ -772,14 +819,16 @@ export const SettingsView: React.FC = () => {
                       }
                       onClick={handleToggleDesktopPush}
                       className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
-                        desktopPush?.subscribed
+                        (desktopPush?.subscribed ?? currentUser?.desktopPushEnabled)
                           ? 'bg-brand border-[#C22B69]'
                           : 'bg-surface-subtle border-line'
                       }`}
                     >
                       <span
                         className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                          desktopPush?.subscribed ? 'translate-x-5' : 'translate-x-0'
+                          (desktopPush?.subscribed ?? currentUser?.desktopPushEnabled)
+                            ? 'translate-x-5'
+                            : 'translate-x-0'
                         }`}
                       />
                     </button>
