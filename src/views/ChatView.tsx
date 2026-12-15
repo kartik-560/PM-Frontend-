@@ -5,6 +5,8 @@ import { Project } from '../types.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useProjectsQuery } from '../lib/queries.ts';
 import { apiFetch } from '../lib/api.ts';
+import { getSocket } from '../lib/socket.ts';
+import { formatTypingLabel } from '../components/ProjectChatTab.tsx';
 
 export const ChatView: React.FC = () => {
   const { currentUser } = useAuth();
@@ -13,6 +15,66 @@ export const ChatView: React.FC = () => {
   const [mobileShowPane, setMobileShowPane] = useState(false);
   const [channelSearch, setChannelSearch] = useState('');
   const [unreadMap, setUnreadMap] = useState<Record<string, number>>({});
+  const [typingByProject, setTypingByProject] = useState<
+    Record<string, Record<string, { userName: string; expiresAt: number }>>
+  >({});
+
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    const socket = getSocket(currentUser.id);
+    const handleTypingUpdate = ({
+      projectId,
+      userId,
+      userName,
+      isTyping,
+    }: {
+      projectId: string;
+      userId: string;
+      userName: string;
+      isTyping: boolean;
+    }) => {
+      if (!projectId || userId === currentUser.id) return;
+      setTypingByProject((prev) => {
+        const next = { ...prev };
+        const map = { ...(next[projectId] || {}) };
+        if (isTyping) {
+          map[userId] = { userName, expiresAt: Date.now() + 4000 };
+          next[projectId] = map;
+        } else {
+          delete map[userId];
+          if (Object.keys(map).length === 0) delete next[projectId];
+          else next[projectId] = map;
+        }
+        return next;
+      });
+    };
+    socket.on('chat:typing:update', handleTypingUpdate);
+    return () => {
+      socket.off('chat:typing:update', handleTypingUpdate);
+    };
+  }, [currentUser?.id]);
+
+  useEffect(() => {
+    if (Object.keys(typingByProject).length === 0) return;
+    const timer = setInterval(() => {
+      const now = Date.now();
+      setTypingByProject((prev) => {
+        let changed = false;
+        const next: Record<string, Record<string, { userName: string; expiresAt: number }>> = {};
+        for (const [pid, map] of Object.entries(prev)) {
+          const kept: Record<string, { userName: string; expiresAt: number }> = {};
+          for (const [uid, entry] of Object.entries(map)) {
+            if (entry.expiresAt > now) kept[uid] = entry;
+            else changed = true;
+          }
+          if (Object.keys(kept).length > 0) next[pid] = kept;
+          else changed = true;
+        }
+        return changed ? next : prev;
+      });
+    }, 500);
+    return () => clearInterval(timer);
+  }, [typingByProject]);
 
   useEffect(() => {
     if (projects.length > 0 && !selectedProject) {
@@ -106,6 +168,8 @@ export const ChatView: React.FC = () => {
             filteredProjects.map((proj) => {
               const isSelected = selectedProject?.id === proj.id;
               const unread = unreadMap[proj.id] || 0;
+              const projTypingUsers = Object.values(typingByProject[proj.id] || {});
+              const projTypingLabel = formatTypingLabel(projTypingUsers, true);
               return (
                 <button
                   key={proj.id}
@@ -135,9 +199,15 @@ export const ChatView: React.FC = () => {
                         {proj.name}
                       </span>
                     </div>
-                    <div className="text-[11px] text-muted truncate mt-0.5 tabular-nums">
-                      {proj.phases?.length || 0} phases &bull; {proj.owner?.name || 'Owner'}
-                    </div>
+                    {projTypingLabel ? (
+                      <div className="text-[11px] text-brand italic font-medium truncate mt-0.5">
+                        {projTypingLabel}
+                      </div>
+                    ) : (
+                      <div className="text-[11px] text-muted truncate mt-0.5 tabular-nums">
+                        {proj.phases?.length || 0} phases &bull; {proj.owner?.name || 'Owner'}
+                      </div>
+                    )}
                   </div>
 
                   {unread > 0 && (

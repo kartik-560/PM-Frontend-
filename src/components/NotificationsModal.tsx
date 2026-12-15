@@ -10,6 +10,111 @@ import { useNotificationsQuery, invalidateNotificationQueries, queryKeys } from 
 import { queryClient } from '../lib/queryClient.ts';
 import { getDesktopPushState, enableDesktopPush, type DesktopPushState } from '../services/pushService.ts';
 
+const MONTH_DAY_FMT: Intl.DateTimeFormatOptions = {
+  day: '2-digit',
+  month: 'short',
+};
+
+const FULL_DATE_FMT: Intl.DateTimeFormatOptions = {
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+};
+
+const TIME_FMT: Intl.DateTimeFormatOptions = {
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: true,
+};
+
+function parseLocalDate(value?: string | null): Date | null {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function formatNotificationTimestamp(value?: string | null): { label: string; title: string } {
+  const date = parseLocalDate(value);
+  if (!date) return { label: '', title: '' };
+
+  const now = new Date();
+  const sameYear = date.getFullYear() === now.getFullYear();
+  const datePart = date.toLocaleDateString('en-GB', sameYear ? MONTH_DAY_FMT : FULL_DATE_FMT);
+  const timePart = date.toLocaleTimeString('en-US', TIME_FMT);
+  const fullTitle = date.toLocaleString(undefined, {
+    weekday: 'long',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  });
+
+  return {
+    label: `${datePart}, ${timePart}`,
+    title: fullTitle,
+  };
+}
+
+function getLocalDayKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function formatDayGroupLabel(date: Date | null): string {
+  if (!date) return 'Earlier';
+
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const yesterdayStart = new Date(todayStart);
+  yesterdayStart.setDate(todayStart.getDate() - 1);
+  const targetStart = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+
+  const dateText = date.toLocaleDateString('en-GB', FULL_DATE_FMT);
+  if (targetStart.getTime() === todayStart.getTime()) {
+    return `Today • ${dateText}`;
+  }
+  if (targetStart.getTime() === yesterdayStart.getTime()) {
+    return `Yesterday • ${dateText}`;
+  }
+  return dateText;
+}
+
+function groupNotificationsByDay(
+  items: NotificationItem[]
+): { key: string; label: string; items: NotificationItem[] }[] {
+  const sorted = [...items].sort((a, b) => {
+    const ta = parseLocalDate(a.createdAt)?.getTime() ?? 0;
+    const tb = parseLocalDate(b.createdAt)?.getTime() ?? 0;
+    return tb - ta;
+  });
+
+  const groups: { key: string; label: string; items: NotificationItem[] }[] = [];
+  const groupMap = new Map<string, { key: string; label: string; items: NotificationItem[] }>();
+
+  for (const item of sorted) {
+    const localDate = parseLocalDate(item.createdAt);
+    const key = localDate ? getLocalDayKey(localDate) : 'invalid';
+    let group = groupMap.get(key);
+    if (!group) {
+      group = {
+        key,
+        label: formatDayGroupLabel(localDate),
+        items: [],
+      };
+      groupMap.set(key, group);
+      groups.push(group);
+    }
+    group.items.push(item);
+  }
+
+  return groups;
+}
+
 interface NotificationsModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -180,6 +285,8 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
     ? notifications.filter((n) => !n.isRead)
     : notifications;
 
+  const groupedNotifications = groupNotificationsByDay(filteredNotifications);
+
   const getIcon = (type: string) => {
     if (type.includes('chat') || type.includes('mention')) {
       return <MessageSquare className="w-4 h-4 text-accent" />;
@@ -341,71 +448,86 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
               </p>
             </div>
           ) : (
-            filteredNotifications.map((item) => (
-              <div
-                key={item.id}
-                className={`p-3 sm:p-3.5 rounded-xl border transition-all flex items-start gap-2.5 sm:gap-3 ${
-                  item.isRead
-                    ? 'bg-surface/70 border-line text-muted'
-                    : 'bg-surface border-accent/40 shadow-xs'
-                }`}
-              >
-                <div className="mt-0.5 p-2 rounded-lg bg-surface-subtle shrink-0">
-                  {getIcon(item.type)}
+            groupedNotifications.map((group) => (
+              <div key={group.key} className="space-y-2.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-muted px-1 pt-2 pb-1">
+                  {group.label}
                 </div>
-
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <h4
-                      className={`text-xs font-semibold truncate ${
-                        item.isRead ? 'text-ink-secondary' : 'text-ink font-bold'
+                {group.items.map((item) => {
+                  const ts = formatNotificationTimestamp(item.createdAt);
+                  return (
+                    <div
+                      key={item.id}
+                      className={`p-3 sm:p-3.5 rounded-xl border transition-all flex items-start gap-2.5 sm:gap-3 ${
+                        item.isRead
+                          ? 'bg-surface/70 border-line text-muted'
+                          : 'bg-surface border-accent/40 shadow-xs'
                       }`}
                     >
-                      {item.title}
-                    </h4>
-                    <span className="text-[10px] text-muted shrink-0">
-                      {new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                  </div>
+                      <div className="mt-0.5 p-2 rounded-lg bg-surface-subtle shrink-0">
+                        {getIcon(item.type)}
+                      </div>
 
-                  <p className="text-xs text-muted mt-0.5 leading-relaxed break-words">
-                    {item.message}
-                  </p>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4
+                            className={`text-xs font-semibold truncate ${
+                              item.isRead ? 'text-ink-secondary' : 'text-ink font-bold'
+                            }`}
+                          >
+                            {item.title}
+                          </h4>
+                          {ts.label && (
+                            <span
+                              title={ts.title}
+                              className="text-[10px] text-muted whitespace-nowrap shrink-0"
+                            >
+                              {ts.label}
+                            </span>
+                          )}
+                        </div>
 
-                  <div className="mt-2.5 flex items-center gap-3 flex-wrap">
-                    {(item.linkUrl || item.projectId) && (
-                      <button
-                        type="button"
-                        onClick={() => handleViewDetails(item)}
-                        className="text-xs font-semibold text-accent hover:underline active:scale-95 flex items-center gap-1 cursor-pointer py-1"
-                      >
-                        View details
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                        <p className="text-xs text-muted mt-0.5 leading-relaxed break-words">
+                          {item.message}
+                        </p>
 
-                    {!item.isRead && (
-                      <button
-                        type="button"
-                        onClick={() => markAsRead(item.id)}
-                        className="text-xs text-[#526E55] hover:text-[#2D5A34] active:scale-95 font-semibold flex items-center gap-1 cursor-pointer py-1"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        Mark read
-                      </button>
-                    )}
+                        <div className="mt-2.5 flex items-center gap-3 flex-wrap">
+                          {(item.linkUrl || item.projectId) && (
+                            <button
+                              type="button"
+                              onClick={() => handleViewDetails(item)}
+                              className="text-xs font-semibold text-accent hover:underline active:scale-95 flex items-center gap-1 cursor-pointer py-1"
+                            >
+                              View details
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </button>
+                          )}
 
-                    <button
-                      type="button"
-                      onClick={() => removeNotification(item.id)}
-                      className="ml-auto text-xs text-[#991B1B]/80 hover:text-[#991B1B] active:scale-95 font-medium flex items-center gap-1 cursor-pointer py-1 px-1.5 rounded-md hover:bg-[#FEE2E2]/60 transition-colors"
-                      title="Remove notification"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Remove
-                    </button>
-                  </div>
-                </div>
+                          {!item.isRead && (
+                            <button
+                              type="button"
+                              onClick={() => markAsRead(item.id)}
+                              className="text-xs text-[#526E55] hover:text-[#2D5A34] active:scale-95 font-semibold flex items-center gap-1 cursor-pointer py-1"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              Mark read
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => removeNotification(item.id)}
+                            className="ml-auto text-xs text-[#991B1B]/80 hover:text-[#991B1B] active:scale-95 font-medium flex items-center gap-1 cursor-pointer py-1 px-1.5 rounded-md hover:bg-[#FEE2E2]/60 transition-colors"
+                            title="Remove notification"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             ))
           )}

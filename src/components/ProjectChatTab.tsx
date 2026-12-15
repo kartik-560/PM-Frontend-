@@ -10,17 +10,78 @@ import {
   Search,
   X,
   MessageCircle,
+  Check,
+  CheckCheck,
+  Trash2,
+  Loader2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
 import { getSocket, joinProjectRoom, leaveProjectRoom } from '../lib/socket.ts';
 import { apiFetch } from '../lib/api.ts';
-import { ChatMessage, User, ChatConversationMeta, ProjectChatOverview } from '../types.ts';
+import {
+  ChatMessage,
+  User,
+  ChatConversationMeta,
+  ProjectChatOverview,
+  ChatReceiptStatus,
+} from '../types.ts';
 
 interface ProjectChatTabProps {
   projectId: string;
   projectName: string;
   initialConversationId?: string;
 }
+
+interface TypingUserEntry {
+  userName: string;
+  expiresAt: number;
+}
+
+export function formatTypingLabel(users: { userName: string }[], isGroup: boolean): string {
+  if (users.length === 0) return '';
+  if (!isGroup) return 'typing...';
+  const names = users.map((u) => u.userName.split(' ')[0] || u.userName);
+  if (names.length === 1) return `${names[0]} is typing...`;
+  if (names.length === 2) return `${names[0]} and ${names[1]} are typing...`;
+  return `${names[0]}, ${names[1]} and ${names.length - 2} ${names.length - 2 === 1 ? 'other' : 'others'} are typing...`;
+}
+
+const MessageTicks: React.FC<{
+  status?: ChatReceiptStatus;
+  isGroup?: boolean;
+  deliveredCount?: number;
+  readCount?: number;
+  totalRecipients?: number;
+}> = ({ status = 'sent', isGroup = false, deliveredCount = 0, readCount = 0, totalRecipients = 0 }) => {
+  const tooltip =
+    isGroup && totalRecipients > 0
+      ? `Delivered to ${deliveredCount}/${totalRecipients} • Read by ${readCount}/${totalRecipients}`
+      : status === 'read'
+        ? 'Read'
+        : status === 'delivered'
+          ? 'Delivered'
+          : 'Sent';
+
+  if (status === 'read') {
+    return (
+      <span title={tooltip} className="inline-flex items-center shrink-0">
+        <CheckCheck className="w-3.5 h-3.5 text-[#0284C7] [[data-theme=dark]_&]:text-[#38BDF8]" />
+      </span>
+    );
+  }
+  if (status === 'delivered') {
+    return (
+      <span title={tooltip} className="inline-flex items-center shrink-0">
+        <CheckCheck className="w-3.5 h-3.5 text-muted" />
+      </span>
+    );
+  }
+  return (
+    <span title={tooltip} className="inline-flex items-center shrink-0">
+      <Check className="w-3.5 h-3.5 text-muted" />
+    </span>
+  );
+};
 
 export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
   projectId,
@@ -47,14 +108,23 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
 
+  // Message delete modal state
+  const [deleteTarget, setDeleteTarget] = useState<ChatMessage | null>(null);
+  const [deletingMessage, setDeletingMessage] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
   // Direct message modal state
   const [showNewDirectModal, setShowNewDirectModal] = useState(false);
   const [memberSearchQuery, setMemberSearchQuery] = useState('');
   const [initiatingDirect, setInitiatingDirect] = useState(false);
 
-  // Typing state
-  const [typingUsers, setTypingUsers] = useState<string[]>([]);
-  const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  // Typing state: conversationId -> userId -> { userName, expiresAt }
+  const [typingByConv, setTypingByConv] = useState<
+    Record<string, Record<string, TypingUserEntry>>
+  >({});
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTypingEmitAtRef = useRef<number>(0);
+  const activeTypingConvIdRef = useRef<string | null>(null);
 
   // Mention autocomplete
   const [showMentionSuggestions, setShowMentionSuggestions] = useState(false);
@@ -143,14 +213,94 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
     fetchOverview();
   }, [projectId]);
 
-  // Whenever activeConversation changes, fetch its messages
+  // Mark conversation read ONLY when browser tab is visible
+  const markConversationRead = (convId?: string | null) => {
+    if (!convId || !currentUser) return;
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+    const socket = getSocket(currentUser.id);
+    socket.emit('chat:messages:read', { conversationId: convId });
+    apiFetch(`/api/projects/${projectId}/chat/conversations/${convId}/read`, {
+      method: 'POST',
+    }).catch(() => {});
+  };
+
+  // Whenever activeConversation changes, fetch its messages & stop typing on previous conv
   useEffect(() => {
+    const prevTypingConvId = activeTypingConvIdRef.current;
+    if (prevTypingConvId && prevTypingConvId !== activeConversation?.id && currentUser) {
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      getSocket(currentUser.id).emit('chat:typing:stop', { conversationId: prevTypingConvId });
+      activeTypingConvIdRef.current = null;
+      lastTypingEmitAtRef.current = 0;
+    }
+
     if (activeConversation?.id) {
       fetchMessages(activeConversation.id);
+      markConversationRead(activeConversation.id);
     } else {
       setMessages([]);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeConversation?.id]);
+
+  // Mark read when user returns to tab/window while conversation is open
+  useEffect(() => {
+    if (!activeConversation?.id) return;
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible' && activeConversation?.id) {
+        markConversationRead(activeConversation.id);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeConversation?.id, projectId, currentUser?.id]);
+
+  // Auto-expire stale typing indicators after 4000ms
+  useEffect(() => {
+    if (Object.keys(typingByConv).length === 0) return;
+    const timer = setInterval(() => {
+      const now = Date.now();
+      setTypingByConv((prev) => {
+        let changed = false;
+        const next: Record<string, Record<string, TypingUserEntry>> = {};
+        for (const [convId, usersMap] of Object.entries(prev)) {
+          const kept: Record<string, TypingUserEntry> = {};
+          for (const [uid, entry] of Object.entries(usersMap)) {
+            if (entry.expiresAt > now) {
+              kept[uid] = entry;
+            } else {
+              changed = true;
+            }
+          }
+          if (Object.keys(kept).length > 0) {
+            next[convId] = kept;
+          } else {
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }, 500);
+    return () => clearInterval(timer);
+  }, [typingByConv]);
+
+  // Emit typing:stop on unmount
+  useEffect(() => {
+    return () => {
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      if (activeTypingConvIdRef.current && currentUser) {
+        getSocket(currentUser.id).emit('chat:typing:stop', {
+          conversationId: activeTypingConvIdRef.current,
+        });
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Background polling (every 3 seconds) to ensure sync in all serverless/polling environments
   useEffect(() => {
@@ -175,6 +325,25 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
     const handleMessage = (msg: ChatMessage) => {
       if (msg.projectId !== projectId) return;
 
+      // Immediately clear typing indicator for this sender
+      if (msg.conversationId && msg.authorId) {
+        setTypingByConv((prev) => {
+          const convTyping = prev[msg.conversationId!];
+          if (!convTyping || !convTyping[msg.authorId]) return prev;
+          const nextConv = { ...convTyping };
+          delete nextConv[msg.authorId];
+          const next = { ...prev };
+          if (Object.keys(nextConv).length === 0) delete next[msg.conversationId!];
+          else next[msg.conversationId!] = nextConv;
+          return next;
+        });
+      }
+
+      // Acknowledge delivery if incoming from someone else
+      if (msg.authorId !== currentUser.id && msg.conversationId) {
+        socket.emit('chat:message:delivered', { conversationId: msg.conversationId });
+      }
+
       // Check if message belongs to currently displayed conversation
       if (activeConversation && msg.conversationId === activeConversation.id) {
         setMessages((prev) => {
@@ -183,18 +352,20 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
         });
         setTimeout(() => scrollToBottom(true), 60);
 
-        // Mark as read immediately on active conversation
-        apiFetch(
-          `/api/projects/${projectId}/chat/conversations/${activeConversation.id}/read`,
-          { method: 'POST' }
-        ).catch(() => {});
+        // Mark as read ONLY if tab is visible
+        if (msg.authorId !== currentUser.id) {
+          markConversationRead(activeConversation.id);
+        }
       }
 
       // Update overview conversation snippet and unread counts
       setOverview((prev) => {
         if (!prev) return prev;
         if (msg.conversationType === 'GROUP' || msg.conversationId === prev.groupConversation.id) {
-          const isCurrentActive = activeTab === 'group';
+          const isCurrentActive =
+            activeTab === 'group' &&
+            typeof document !== 'undefined' &&
+            document.visibilityState === 'visible';
           return {
             ...prev,
             groupConversation: {
@@ -203,6 +374,11 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
                 id: msg.id,
                 body: msg.body,
                 sentAt: msg.sentAt,
+                authorId: msg.authorId,
+                receiptStatus: msg.receiptStatus,
+                deliveredCount: msg.deliveredCount,
+                readCount: msg.readCount,
+                totalRecipients: msg.totalRecipients,
                 author: { id: msg.author.id, name: msg.author.name },
               },
               unreadCount: isCurrentActive
@@ -217,13 +393,22 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
           const updatedDirect = prev.directConversations.map((c) => {
             if (c.id === msg.conversationId) {
               found = true;
-              const isCurrentActive = activeTab === 'direct' && selectedDirectConvId === c.id;
+              const isCurrentActive =
+                activeTab === 'direct' &&
+                selectedDirectConvId === c.id &&
+                typeof document !== 'undefined' &&
+                document.visibilityState === 'visible';
               return {
                 ...c,
                 lastMessage: {
                   id: msg.id,
                   body: msg.body,
                   sentAt: msg.sentAt,
+                  authorId: msg.authorId,
+                  receiptStatus: msg.receiptStatus,
+                  deliveredCount: msg.deliveredCount,
+                  readCount: msg.readCount,
+                  totalRecipients: msg.totalRecipients,
                   author: { id: msg.author.id, name: msg.author.name },
                 },
                 unreadCount: isCurrentActive
@@ -246,61 +431,185 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
       });
     };
 
-    const handleTyping = ({
+    const handleTypingUpdate = ({
       projectId: pid,
       conversationId: cid,
+      userId: typingUserId,
       userName,
       isTyping,
     }: {
       projectId: string;
-      conversationId?: string;
+      conversationId: string;
+      userId: string;
       userName: string;
       isTyping: boolean;
     }) => {
-      if (pid === projectId && userName !== currentUser.name) {
-        if (!cid || (activeConversation && cid === activeConversation.id)) {
-          setTypingUsers((prev) => {
-            if (isTyping) {
-              return prev.includes(userName) ? prev : [...prev, userName];
-            } else {
-              return prev.filter((u) => u !== userName);
-            }
-          });
+      if (pid !== projectId || !cid || typingUserId === currentUser.id) return;
+      setTypingByConv((prev) => {
+        const next = { ...prev };
+        const convMap = { ...(next[cid] || {}) };
+        if (isTyping) {
+          convMap[typingUserId] = { userName, expiresAt: Date.now() + 4000 };
+          next[cid] = convMap;
+        } else {
+          delete convMap[typingUserId];
+          if (Object.keys(convMap).length === 0) delete next[cid];
+          else next[cid] = convMap;
         }
+        return next;
+      });
+    };
+
+    const handleReceiptUpdate = ({
+      projectId: pid,
+      conversationId: cid,
+      userId: actorId,
+      deliveredAt,
+      readAt,
+    }: {
+      projectId: string;
+      conversationId: string;
+      userId: string;
+      deliveredAt?: string;
+      readAt?: string;
+    }) => {
+      if (pid !== projectId || !cid || actorId === currentUser.id) return;
+
+      const isGroupConv = overview?.groupConversation?.id === cid;
+      if (isGroupConv) {
+        if (activeConversation?.id === cid) {
+          void fetchMessages(cid, true);
+        }
+        void fetchOverview(true);
+        return;
       }
+
+      const nextStatus: ChatReceiptStatus = readAt ? 'read' : deliveredAt ? 'delivered' : 'sent';
+      const thresholdMs = new Date(readAt || deliveredAt || Date.now()).getTime();
+
+      if (activeConversation?.id === cid) {
+        setMessages((prev) =>
+          prev.map((m) => {
+            if (m.authorId !== currentUser.id) return m;
+            if (new Date(m.sentAt).getTime() > thresholdMs) return m;
+            if (m.receiptStatus === 'read') return m;
+            if (m.receiptStatus === 'delivered' && nextStatus === 'delivered') return m;
+            return { ...m, receiptStatus: nextStatus };
+          })
+        );
+      }
+
+      setOverview((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          directConversations: prev.directConversations.map((c) => {
+            if (c.id !== cid || !c.lastMessage) return c;
+            const authorMatch = (c.lastMessage.authorId || c.lastMessage.author?.id) === currentUser.id;
+            if (!authorMatch) return c;
+            if (new Date(c.lastMessage.sentAt).getTime() > thresholdMs) return c;
+            if (c.lastMessage.receiptStatus === 'read') return c;
+            return {
+              ...c,
+              lastMessage: {
+                ...c.lastMessage,
+                receiptStatus: nextStatus,
+              },
+            };
+          }),
+        };
+      });
+    };
+
+    const handleMessageDeleted = ({
+      projectId: pid,
+      conversationId: cid,
+      messageId,
+      newLastMessage,
+    }: {
+      projectId: string;
+      conversationId: string;
+      messageId: string;
+      scope: 'me' | 'permanent';
+      newLastMessage?: ChatConversationMeta['lastMessage'];
+    }) => {
+      if (pid !== projectId) return;
+
+      if (activeConversation?.id === cid) {
+        setMessages((prev) => prev.filter((m) => m.id !== messageId));
+      }
+
+      setOverview((prev) => {
+        if (!prev) return prev;
+        if (prev.groupConversation.id === cid) {
+          return {
+            ...prev,
+            groupConversation: {
+              ...prev.groupConversation,
+              lastMessage: newLastMessage ?? null,
+            },
+          };
+        }
+        return {
+          ...prev,
+          directConversations: prev.directConversations.map((c) =>
+            c.id === cid ? { ...c, lastMessage: newLastMessage ?? null } : c
+          ),
+        };
+      });
     };
 
     socket.on('chat:message', handleMessage);
-    socket.on('chat:typing', handleTyping);
+    socket.on('chat:typing:update', handleTypingUpdate);
+    socket.on('chat:receipt:update', handleReceiptUpdate);
+    socket.on('chat:message:deleted', handleMessageDeleted);
 
     return () => {
       leaveProjectRoom(projectId);
       socket.off('chat:message', handleMessage);
-      socket.off('chat:typing', handleTyping);
+      socket.off('chat:typing:update', handleTypingUpdate);
+      socket.off('chat:receipt:update', handleReceiptUpdate);
+      socket.off('chat:message:deleted', handleMessageDeleted);
     };
-  }, [projectId, activeConversation?.id, activeTab, selectedDirectConvId, currentUser]);
+  }, [projectId, activeConversation?.id, activeTab, selectedDirectConvId, currentUser, overview?.groupConversation?.id]);
 
-  // Typing indicator trigger
+  // Typing indicator trigger (throttled start every 2000ms, stop after 2500ms or when cleared)
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
     setInputText(val);
 
-    if (!currentUser || !activeConversation) return;
-    const socket = getSocket(currentUser.id);
+    if (currentUser && activeConversation) {
+      const socket = getSocket(currentUser.id);
+      const convId = activeConversation.id;
 
-    const typingPayload = {
-      projectId,
-      conversationId: activeConversation.id,
-      recipientId:
-        activeConversation.type === 'DIRECT' ? activeConversation.otherUser?.id : undefined,
-      userName: currentUser.name,
-    };
+      if (!val.trim()) {
+        if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+        if (activeTypingConvIdRef.current === convId) {
+          socket.emit('chat:typing:stop', { conversationId: convId });
+          activeTypingConvIdRef.current = null;
+          lastTypingEmitAtRef.current = 0;
+        }
+      } else {
+        const now = Date.now();
+        if (
+          activeTypingConvIdRef.current !== convId ||
+          now - lastTypingEmitAtRef.current >= 2000
+        ) {
+          socket.emit('chat:typing:start', { conversationId: convId });
+          activeTypingConvIdRef.current = convId;
+          lastTypingEmitAtRef.current = now;
+        }
 
-    socket.emit('typing:start', typingPayload);
-    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
-    typingTimeoutRef.current = setTimeout(() => {
-      socket.emit('typing:stop', typingPayload);
-    }, 2000);
+        if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+        typingTimeoutRef.current = setTimeout(() => {
+          socket.emit('chat:typing:stop', { conversationId: convId });
+          if (activeTypingConvIdRef.current === convId) {
+            activeTypingConvIdRef.current = null;
+            lastTypingEmitAtRef.current = 0;
+          }
+        }, 2500);
+      }
+    }
 
     // Mention trigger check (only relevant in group discussion or if user mentions)
     const cursorPos = e.target.selectionStart;
@@ -341,16 +650,13 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
     try {
       setSending(true);
       if (currentUser) {
+        if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
         const socket = getSocket(currentUser.id);
-        socket.emit('typing:stop', {
-          projectId,
+        socket.emit('chat:typing:stop', {
           conversationId: activeConversation.id,
-          recipientId:
-            activeConversation.type === 'DIRECT'
-              ? activeConversation.otherUser?.id
-              : undefined,
-          userName: currentUser.name,
         });
+        activeTypingConvIdRef.current = null;
+        lastTypingEmitAtRef.current = 0;
       }
 
       const res = await apiFetch(
@@ -416,6 +722,54 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
     }
   };
 
+  const handleConfirmDeleteMessage = async (scope: 'me' | 'permanent') => {
+    if (!deleteTarget || deletingMessage) return;
+    setDeletingMessage(true);
+    setDeleteError(null);
+    try {
+      const res = await apiFetch(`/api/chat/messages/${deleteTarget.id}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scope }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to delete message');
+      }
+
+      const deletedId = deleteTarget.id;
+      const cid = data.conversationId || deleteTarget.conversationId;
+      setMessages((prev) => prev.filter((m) => m.id !== deletedId));
+
+      if (cid) {
+        setOverview((prev) => {
+          if (!prev) return prev;
+          if (prev.groupConversation.id === cid) {
+            return {
+              ...prev,
+              groupConversation: {
+                ...prev.groupConversation,
+                lastMessage: data.newLastMessage ?? null,
+              },
+            };
+          }
+          return {
+            ...prev,
+            directConversations: prev.directConversations.map((c) =>
+              c.id === cid ? { ...c, lastMessage: data.newLastMessage ?? null } : c
+            ),
+          };
+        });
+      }
+
+      setDeleteTarget(null);
+    } catch (err: any) {
+      setDeleteError(err?.message || 'Failed to delete message');
+    } finally {
+      setDeletingMessage(false);
+    }
+  };
+
   // Filter members for @mention dropdown
   const membersList = overview?.members || [];
   const filteredMentionMembers = membersList.filter((m) =>
@@ -443,6 +797,22 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
 
   const groupUnread = overview?.groupConversation?.unreadCount || 0;
 
+  const activeTypingUsers = useMemo(() => {
+    if (!activeConversation?.id) return [];
+    return Object.values(typingByConv[activeConversation.id] || {});
+  }, [typingByConv, activeConversation?.id]);
+
+  const activeTypingLabel = useMemo(() => {
+    if (!activeConversation) return '';
+    return formatTypingLabel(activeTypingUsers, activeConversation.type === 'GROUP');
+  }, [activeTypingUsers, activeConversation]);
+
+  const groupTypingLabel = useMemo(() => {
+    const groupId = overview?.groupConversation?.id;
+    if (!groupId) return '';
+    return formatTypingLabel(Object.values(typingByConv[groupId] || {}), true);
+  }, [typingByConv, overview?.groupConversation?.id]);
+
   return (
     <div
       className="crest-surface rounded-xl overflow-hidden flex flex-col h-[65vh] min-h-[440px]"
@@ -461,6 +831,11 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
           >
             <Hash className="w-3.5 h-3.5 text-accent" />
             <span>Group Chat</span>
+            {groupTypingLabel && activeTab !== 'group' && (
+              <span className="text-[10px] italic text-brand font-medium truncate max-w-[110px]">
+                {groupTypingLabel}
+              </span>
+            )}
             {groupUnread > 0 && (
               <span className="px-1.5 py-0.2 text-[10px] font-bold bg-brand text-white rounded-full">
                 {groupUnread}
@@ -541,6 +916,11 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
                 overview?.directConversations.map((conv) => {
                   const isSelected = selectedDirectConvId === conv.id;
                   const partner = conv.otherUser;
+                  const convTyping = Object.values(typingByConv[conv.id] || {});
+                  const convTypingLabel = formatTypingLabel(convTyping, false);
+                  const isLastFromMe =
+                    Boolean(conv.lastMessage) &&
+                    (conv.lastMessage!.authorId || conv.lastMessage!.author?.id) === currentUser?.id;
                   return (
                     <button
                       key={conv.id}
@@ -572,9 +952,23 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
                           )}
                         </div>
                         <div className="text-[10px] text-muted truncate flex items-center gap-1">
-                          <span className="truncate">
-                            {conv.lastMessage?.body || partner?.role || 'Direct conversation'}
-                          </span>
+                          {convTypingLabel ? (
+                            <span className="truncate italic font-medium text-brand">
+                              {convTypingLabel}
+                            </span>
+                          ) : (
+                            <>
+                              {isLastFromMe && conv.lastMessage && (
+                                <MessageTicks
+                                  status={conv.lastMessage.receiptStatus}
+                                  isGroup={false}
+                                />
+                              )}
+                              <span className="truncate">
+                                {conv.lastMessage?.body || partner?.role || 'Direct conversation'}
+                              </span>
+                            </>
+                          )}
                         </div>
                       </div>
                     </button>
@@ -614,8 +1008,12 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
                     <h3 className="font-display font-bold text-xs sm:text-sm text-ink truncate">
                       #{projectName} Group Discussion
                     </h3>
-                    <p className="text-[10px] sm:text-[11px] text-muted truncate">
-                      Shared channel for authorized project members
+                    <p
+                      className={`text-[10px] sm:text-[11px] truncate ${
+                        activeTypingLabel ? 'text-brand italic font-medium' : 'text-muted'
+                      }`}
+                    >
+                      {activeTypingLabel || 'Shared channel for authorized project members'}
                     </p>
                   </div>
                 </>
@@ -639,8 +1037,12 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
                         {activeConversation.otherUser.role}
                       </span>
                     </div>
-                    <p className="text-[10px] sm:text-[11px] text-muted truncate">
-                      Private one-to-one conversation &bull; Only visible to you both
+                    <p
+                      className={`text-[10px] sm:text-[11px] truncate ${
+                        activeTypingLabel ? 'text-brand italic font-medium' : 'text-muted'
+                      }`}
+                    >
+                      {activeTypingLabel || 'Private one-to-one conversation • Only visible to you both'}
                     </p>
                   </div>
                 </>
@@ -722,7 +1124,7 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
                 return (
                   <div
                     key={msg.id}
-                    className={`flex items-start gap-2 sm:gap-3 ${isMe ? 'flex-row-reverse' : ''}`}
+                    className={`group flex items-start gap-2 sm:gap-3 ${isMe ? 'flex-row-reverse' : ''}`}
                   >
                     <img
                       src={
@@ -750,12 +1152,33 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
                         <span className="text-[9px] sm:text-[10px] px-1.5 py-0.2 rounded-full bg-surface-hover text-[#554E45]">
                           {msg.author?.role || 'Member'}
                         </span>
-                        <span className="text-muted text-[9px] sm:text-[10px]">
+                        <span className="text-muted text-[9px] sm:text-[10px] inline-flex items-center gap-1">
                           {new Date(msg.sentAt).toLocaleTimeString([], {
                             hour: '2-digit',
                             minute: '2-digit',
                           })}
+                          {isMe && (
+                            <MessageTicks
+                              status={msg.receiptStatus}
+                              isGroup={activeConversation?.type === 'GROUP'}
+                              deliveredCount={msg.deliveredCount}
+                              readCount={msg.readCount}
+                              totalRecipients={msg.totalRecipients}
+                            />
+                          )}
                         </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteError(null);
+                            setDeleteTarget(msg);
+                          }}
+                          title="Delete message"
+                          aria-label="Delete message"
+                          className="p-1 rounded-md text-muted hover:text-danger hover:bg-surface-subtle transition-all cursor-pointer sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
                       </div>
 
                       <div
@@ -777,11 +1200,17 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Typing Indicator */}
-          {typingUsers.length > 0 && (
-            <div className="px-4 py-1 text-[10px] sm:text-[11px] text-muted italic bg-surface-subtle border-t border-line flex items-center gap-1.5 shrink-0">
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-accent animate-ping" />
-              {typingUsers.join(', ')} {typingUsers.length === 1 ? 'is' : 'are'} typing...
+          {/* Typing Indicator Pill above Input */}
+          {activeTypingLabel && (
+            <div className="px-3 sm:px-4 py-1.5 bg-canvas/40 shrink-0">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface-subtle border border-line text-[11px] text-muted shadow-2xs">
+                <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                  <span className="w-1.5 h-1.5 rounded-full bg-brand animate-bounce [animation-delay:0ms]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-brand animate-bounce [animation-delay:150ms]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-brand animate-bounce [animation-delay:300ms]" />
+                </span>
+                <span className="italic font-medium text-brand">{activeTypingLabel}</span>
+              </div>
             </div>
           )}
 
@@ -856,6 +1285,82 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
           )}
         </div>
       </div>
+
+      {/* MODAL: Delete Message Confirmation (2 Options) */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-surface rounded-2xl border border-line shadow-2xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="px-5 py-4 bg-surface-subtle border-b border-line flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Trash2 className="w-4 h-4 text-danger" />
+                <h3 className="font-display font-bold text-sm text-ink">Delete Message</h3>
+              </div>
+              <button
+                type="button"
+                disabled={deletingMessage}
+                onClick={() => setDeleteTarget(null)}
+                className="p-1 rounded-lg text-muted hover:text-ink hover:bg-surface cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3">
+              <p className="text-xs text-muted line-clamp-2 bg-surface-subtle px-3 py-2 rounded-xl border border-line">
+                “{deleteTarget.body}”
+              </p>
+
+              {deleteError && (
+                <p className="text-xs text-danger bg-danger-soft border border-danger/30 rounded-xl px-3 py-2">
+                  {deleteError}
+                </p>
+              )}
+
+              <div className="space-y-2 pt-1">
+                <button
+                  type="button"
+                  disabled={deletingMessage}
+                  onClick={() => handleConfirmDeleteMessage('me')}
+                  className="w-full text-left px-3.5 py-2.5 rounded-xl bg-surface-subtle hover:bg-surface-hover border border-line transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <div className="text-xs font-semibold text-ink">Delete from my side</div>
+                  <div className="text-[11px] text-muted mt-0.5">
+                    Removes this message only from your view.
+                  </div>
+                </button>
+
+                {deleteTarget.authorId === currentUser?.id && (
+                  <button
+                    type="button"
+                    disabled={deletingMessage}
+                    onClick={() => handleConfirmDeleteMessage('permanent')}
+                    className="w-full text-left px-3.5 py-2.5 rounded-xl bg-danger-soft hover:bg-danger/20 border border-danger/40 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <div className="text-xs font-semibold text-danger flex items-center gap-1.5">
+                      {deletingMessage && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      Delete permanently
+                    </div>
+                    <div className="text-[11px] text-muted mt-0.5">
+                      Permanently erases this message from the database for everyone.
+                    </div>
+                  </button>
+                )}
+              </div>
+
+              <div className="pt-2 flex justify-end">
+                <button
+                  type="button"
+                  disabled={deletingMessage}
+                  onClick={() => setDeleteTarget(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold bg-surface-subtle hover:bg-surface-hover border border-line text-ink cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MODAL: Start New Direct Message (Member Picker) */}
       {showNewDirectModal && (

@@ -286,6 +286,8 @@ export interface AlertItem {
   linkUrl: string;
 }
 
+export type ChatReceiptStatus = 'sent' | 'delivered' | 'read';
+
 export interface ChatMessage {
   id: string;
   projectId: string;
@@ -295,6 +297,10 @@ export interface ChatMessage {
   body: string;
   mentions: string;
   sentAt: string;
+  receiptStatus?: ChatReceiptStatus;
+  deliveredCount?: number;
+  readCount?: number;
+  totalRecipients?: number;
   author: {
     id: string;
     name: string;
@@ -314,6 +320,11 @@ export interface ChatConversationMeta {
     id: string;
     body: string;
     sentAt: string;
+    authorId?: string;
+    receiptStatus?: ChatReceiptStatus;
+    deliveredCount?: number;
+    readCount?: number;
+    totalRecipients?: number;
     author: { id: string; name: string };
   } | null;
   otherUser?: {
