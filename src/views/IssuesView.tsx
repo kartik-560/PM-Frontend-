@@ -566,7 +566,8 @@ export const IssuesView: React.FC<IssuesViewProps> = ({ onSelectProject }) => {
                     className="w-full"
                     aria-label="Filter by sub-project"
                     options={[
-                      { value: 'ALL', label: 'All Sub-Projects' },
+                      { value: 'ALL', label: 'All (Main + Sub-Projects)' },
+                      { value: 'MAIN', label: 'Main Project Only' },
                       ...projectSubProjects.map((sp) => ({
                         value: sp.id,
                         label: `${sp.name} (${sp.type})`,
@@ -683,7 +684,8 @@ export const IssuesView: React.FC<IssuesViewProps> = ({ onSelectProject }) => {
               onChange={(val) => setSelectedSubProjectId(val)}
               aria-label="Filter by sub-project"
               options={[
-                { value: 'ALL', label: 'All Sub-Projects' },
+                { value: 'ALL', label: 'All (Main + Sub-Projects)' },
+                { value: 'MAIN', label: 'Main Project Only' },
                 ...projectSubProjects.map((sp) => ({
                   value: sp.id,
                   label: `${sp.name} (${sp.type})`,
