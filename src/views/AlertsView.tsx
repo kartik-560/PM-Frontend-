@@ -337,20 +337,40 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ onSelectProject, onShowC
               <span className="text-[11px] text-muted mt-0.5 truncate">Affects project health</span>
             </div>
 
-            <div className="crest-surface p-4 rounded-xl border-t-2 border-t-[#D49446]/90 flex flex-col justify-between">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted truncate">
-                  High Risks
-                </span>
-                <div className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+            {isCEO || String(currentUser?.role || '').trim().toUpperCase() === 'CEO' ? (
+              <div className="crest-surface p-4 rounded-xl border-t-2 border-t-[#D49446]/90 flex flex-col justify-between">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted truncate">
+                    Active Tasks
+                  </span>
+                  <div className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
+                    <CheckSquare className="w-3.5 h-3.5 text-amber-400" />
+                  </div>
                 </div>
+                <div className="mt-2 text-2xl font-bold text-ink tabular-nums tracking-tight">
+                  {data.summary.activeTasks?.total ?? 0}
+                </div>
+                <span className="text-[11px] text-muted mt-0.5 truncate">
+                  {data.summary.activeTasks?.projectTasks ?? 0} project &bull;{' '}
+                  {data.summary.activeTasks?.generalTasks ?? 0} general
+                </span>
               </div>
-              <div className="mt-2 text-2xl font-bold text-ink tabular-nums tracking-tight">
-                {data.summary.highRisksCount}
+            ) : (
+              <div className="crest-surface p-4 rounded-xl border-t-2 border-t-[#D49446]/90 flex flex-col justify-between">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted truncate">
+                    High Risks
+                  </span>
+                  <div className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                  </div>
+                </div>
+                <div className="mt-2 text-2xl font-bold text-ink tabular-nums tracking-tight">
+                  {data.summary.highRisksCount}
+                </div>
+                <span className="text-[11px] text-muted mt-0.5 truncate">Requires mitigation</span>
               </div>
-              <span className="text-[11px] text-muted mt-0.5 truncate">Requires mitigation</span>
-            </div>
+            )}
 
             <div className="crest-surface p-4 rounded-xl border-t-2 border-t-[#A8245B]/90 flex flex-col justify-between">
               <div className="flex items-center justify-between gap-2">

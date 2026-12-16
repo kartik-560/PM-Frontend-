@@ -44,11 +44,13 @@ import {
   Trash2,
   RotateCcw,
   Archive,
+  ArchiveRestore,
   Lock,
   Clock,
   ShieldCheck,
   Flag,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   FileText,
   FileSpreadsheet,
@@ -308,7 +310,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
   const [showNewPhaseModal, setShowNewPhaseModal] = useState(false);
   const [newPhaseName, setNewPhaseName] = useState('');
-  const [newPhaseStart, setNewPhaseStart] = useState('');
+  const [newPhaseStart, setNewPhaseStart] = useState(() => getLocalTodayString());
   const [newPhaseEnd, setNewPhaseEnd] = useState('');
 
   const [showNewTaskModal, setShowNewTaskModal] = useState(false);
@@ -375,7 +377,14 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const [taskSearch, setTaskSearch] = useState('');
   const [taskAssigneeScope, setTaskAssigneeScope] = useState<'SELF' | 'OTHERS' | 'ALL'>('SELF');
   const [taskMemberFilter, setTaskMemberFilter] = useState<string>('ALL');
+  const [selectedPhaseFilter, setSelectedPhaseFilter] = useState<'ALL' | string>('ALL');
+  const [collapsedPhases, setCollapsedPhases] = useState<Record<string, boolean>>({});
   const [dateFilterPreset, setDateFilterPreset] = useState<TaskDateFilterPreset>('TODAY');
+
+  useEffect(() => {
+    setSelectedPhaseFilter('ALL');
+    setCollapsedPhases({});
+  }, [projectId]);
   const [customDateFilter, setCustomDateFilter] = useState<string>('');
   const [showMobileTaskFilters, setShowMobileTaskFilters] = useState(false);
   const [openTaskStateMenuId, setOpenTaskStateMenuId] = useState<string | null>(null);
@@ -493,7 +502,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       setProject(detailData);
       setLoading(false);
       setError(null);
-      setNewPhaseStart((prev) => prev || detailData.startDate.slice(0, 10));
+      setNewPhaseStart((prev) => prev || getLocalTodayString());
       setNewPhaseEnd((prev) => prev || detailData.endDate.slice(0, 10));
       setNewMilestoneBaseline((prev) => prev || detailData.startDate.slice(0, 10));
       setNewMilestoneForecast((prev) => prev || detailData.startDate.slice(0, 10));
@@ -946,6 +955,30 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       fetchProject(false, { tasks: true });
     } catch (err: any) {
       showToast('error', err.message);
+    }
+  };
+
+  // UNARCHIVE PHASE
+  const handleUnarchivePhase = async (phaseId: string) => {
+    try {
+      const res = await apiFetch(`/api/phases/${phaseId}/unarchive`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to unarchive phase');
+
+      setProject((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          phases: (prev.phases || []).map((ph) =>
+            ph.id === phaseId ? { ...ph, isArchived: false } : ph
+          ),
+        };
+      });
+
+      showToast('success', 'Phase restored to active');
+      fetchProject(false, { tasks: true });
+    } catch (err: any) {
+      showToast('error', err.message || 'Failed to unarchive phase');
     }
   };
 
@@ -2424,7 +2457,15 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             {canManage && (
               <button
                 id="add-phase-button"
-                onClick={() => setShowNewPhaseModal(true)}
+                onClick={() => {
+                  const today = getLocalTodayString();
+                  setNewPhaseStart(today);
+                  if (project?.endDate) {
+                    const projectEnd = project.endDate.slice(0, 10);
+                    setNewPhaseEnd(projectEnd >= today ? projectEnd : today);
+                  }
+                  setShowNewPhaseModal(true);
+                }}
                 className="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer min-h-[36px] sm:min-h-[44px] shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -2432,6 +2473,119 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               </button>
             )}
           </div>
+
+          {/* Phase-Wise Filter Pills Bar */}
+          {project.phases.length > 0 && (() => {
+            const isActiveTask = (t: { state?: string }) =>
+              t.state !== 'Completed';
+            const totalActiveAcrossPhases = project.phases.reduce(
+              (sum, ph) => sum + ph.tasks.filter(isActiveTask).length,
+              0
+            );
+            const activePhasesList = project.phases.filter((ph) => !ph.isArchived);
+            const firstActiveWithTasksId =
+              activePhasesList.find((ph) => ph.tasks.some(isActiveTask))?.id ||
+              activePhasesList[0]?.id;
+
+            const isPhaseExpandedByDefault = (ph: (typeof project.phases)[number]) => {
+              if (ph.isArchived) return false;
+              if (activePhasesList.length >= 4) {
+                return ph.id === firstActiveWithTasksId;
+              }
+              return true;
+            };
+
+            const areAllExpanded = project.phases.every((ph) =>
+              ph.id in collapsedPhases ? !collapsedPhases[ph.id] : isPhaseExpandedByDefault(ph)
+            );
+
+            return (
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPhaseFilter('ALL')}
+                    className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer transition-colors ${
+                      selectedPhaseFilter === 'ALL'
+                        ? 'bg-brand text-[var(--theme-on-brand)] border-brand shadow-xs'
+                        : 'bg-surface border-line text-ink hover:bg-surface-hover'
+                    }`}
+                  >
+                    <span>All Phases</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+                        selectedPhaseFilter === 'ALL'
+                          ? 'bg-white/20 text-[var(--theme-on-brand)]'
+                          : 'bg-surface-subtle text-muted border border-line'
+                      }`}
+                    >
+                      {totalActiveAcrossPhases} active
+                    </span>
+                  </button>
+
+                  {project.phases.map((ph) => {
+                    const phActiveCount = ph.tasks.filter(isActiveTask).length;
+                    const isSelected = selectedPhaseFilter === ph.id;
+                    return (
+                      <button
+                        key={ph.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedPhaseFilter(ph.id);
+                          setCollapsedPhases((prev) => ({ ...prev, [ph.id]: false }));
+                        }}
+                        className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-brand text-[var(--theme-on-brand)] border-brand shadow-xs'
+                            : 'bg-surface border-line text-ink hover:bg-surface-hover'
+                        }`}
+                      >
+                        <span className="truncate max-w-[180px]">
+                          Phase {ph.order}: {ph.name}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+                            isSelected
+                              ? 'bg-white/20 text-[var(--theme-on-brand)]'
+                              : 'bg-surface-subtle text-muted border border-line'
+                          }`}
+                        >
+                          {phActiveCount} active
+                        </span>
+                        {ph.isArchived && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-medium ${
+                              isSelected
+                                ? 'bg-white/15 text-[var(--theme-on-brand)]'
+                                : 'bg-surface-subtle text-muted border border-line'
+                            }`}
+                          >
+                            Archived
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {selectedPhaseFilter === 'ALL' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextCollapsed: Record<string, boolean> = {};
+                      project.phases.forEach((ph) => {
+                        nextCollapsed[ph.id] = areAllExpanded;
+                      });
+                      setCollapsedPhases(nextCollapsed);
+                    }}
+                    className="shrink-0 px-2.5 py-1.5 rounded-lg bg-surface-subtle hover:bg-surface-hover border border-line text-[11px] font-semibold text-ink cursor-pointer transition-colors"
+                  >
+                    {areAllExpanded ? 'Collapse All' : 'Expand All'}
+                  </button>
+                )}
+              </div>
+            );
+          })()}
 
           {project.phases.length === 0 && (
             <div className="p-8 rounded-2xl bg-surface border border-line text-center space-y-2">
@@ -2854,13 +3008,38 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                   }
                   return true;
                 });
-                return { phase, completedTasksCount, totalTasksCount, phasePct, visibleTasks };
+                const activeTasksCount = phase.tasks.filter(
+                  (t) => t.state !== 'Completed'
+                ).length;
+                return { phase, completedTasksCount, activeTasksCount, totalTasksCount, phasePct, visibleTasks };
               });
+
+              const activePhasesList = project.phases.filter((ph) => !ph.isArchived);
+              const firstActiveWithTasksId =
+                activePhasesList.find((ph) =>
+                  ph.tasks.some((t) => t.state !== 'Completed')
+                )?.id || activePhasesList[0]?.id;
+
+              const isPhaseExpanded = (phase: (typeof project.phases)[number]) => {
+                if (selectedPhaseFilter !== 'ALL') return true;
+                if (searchLower.length > 0) return true;
+                if (phase.id in collapsedPhases) return !collapsedPhases[phase.id];
+                if (phase.isArchived) return false;
+                if (activePhasesList.length >= 4) {
+                  return phase.id === firstActiveWithTasksId;
+                }
+                return true;
+              };
+
+              const phaseFilteredEntries =
+                selectedPhaseFilter !== 'ALL'
+                  ? phaseEntries.filter((entry) => entry.phase.id === selectedPhaseFilter)
+                  : phaseEntries;
 
               const renderedPhases =
                 taskMemberFilter !== 'ALL'
-                  ? phaseEntries.filter((entry) => entry.visibleTasks.length > 0)
-                  : phaseEntries;
+                  ? phaseFilteredEntries.filter((entry) => entry.visibleTasks.length > 0)
+                  : phaseFilteredEntries;
 
               const selectedMemberDisplay =
                 taskMemberFilter === 'ME'
@@ -2888,29 +3067,69 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 );
               }
 
-              return renderedPhases.map(({ phase, completedTasksCount, totalTasksCount, phasePct, visibleTasks }) => (
+              return renderedPhases.map(({ phase, completedTasksCount, activeTasksCount, totalTasksCount, phasePct, visibleTasks }) => {
+                const expanded = isPhaseExpanded(phase);
+                return (
                 <div
                   key={phase.id}
                   id={`phase-card-${phase.id}`}
                   className="crest-surface rounded-xl overflow-hidden"
                 >
-                  {/* Slim Phase Header Bar */}
-                  <div className="px-4 py-3 bg-surface-subtle/90 border-b border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  {/* Slim Collapsible Phase Header Bar */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={expanded}
+                    onClick={() =>
+                      setCollapsedPhases((prev) => ({
+                        ...prev,
+                        [phase.id]: expanded,
+                      }))
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setCollapsedPhases((prev) => ({
+                          ...prev,
+                          [phase.id]: expanded,
+                        }));
+                      }
+                    }}
+                    className={`px-4 py-3 bg-surface-subtle/90 ${
+                      expanded ? 'border-b border-line' : ''
+                    } flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer select-none hover:bg-surface-hover/50 transition-colors`}
+                  >
                     <div className="space-y-1.5 min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-muted shrink-0">
+                          {expanded ? (
+                            <ChevronDown className="w-4 h-4" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4" />
+                          )}
+                        </span>
                         <span className="text-[10px] font-bold text-brand bg-accent-soft border border-brand/35 px-2 py-0.5 rounded-md shrink-0 tabular-nums">
                           Phase {phase.order}
                         </span>
                         <h4 className="font-bold text-sm text-ink truncate">
                           {phase.name}
                         </h4>
+                        <span
+                          className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 tabular-nums ${
+                            activeTasksCount > 0
+                              ? 'bg-amber-500/15 text-amber-300 border-amber-500/30 [[data-theme="light"]_&]:bg-amber-100 [[data-theme="light"]_&]:text-amber-800 [[data-theme="light"]_&]:border-amber-300'
+                              : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 [[data-theme="light"]_&]:bg-emerald-100 [[data-theme="light"]_&]:text-emerald-800 [[data-theme="light"]_&]:border-emerald-300'
+                          }`}
+                        >
+                          {activeTasksCount} active
+                        </span>
                         {phase.isArchived && (
                           <span className="text-[10px] bg-surface border border-line text-muted px-2 py-0.5 rounded-full shrink-0">
                             Archived
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center gap-3 flex-wrap text-[11px] text-muted tabular-nums">
+                      <div className="flex items-center gap-3 flex-wrap text-[11px] text-muted tabular-nums pl-6">
                         <span>
                           {new Date(phase.plannedStart).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} –{' '}
                           {new Date(phase.plannedEnd).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
@@ -2933,7 +3152,10 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-auto">
+                    <div
+                      className="flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       {canCreateTask && (
                         <button
                           id={`add-task-btn-${phase.id}`}
@@ -2955,13 +3177,25 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                       )}
                       {canManage && (
                         <>
-                          <button
-                            onClick={() => handleArchivePhase(phase.id)}
-                            title="Archive Phase"
-                            className="p-1.5 rounded-lg hover:bg-surface-hover text-muted hover:text-ink flex items-center justify-center cursor-pointer"
-                          >
-                            <Archive className="w-4 h-4" />
-                          </button>
+                          {phase.isArchived ? (
+                            <button
+                              type="button"
+                              onClick={() => handleUnarchivePhase(phase.id)}
+                              title="Unarchive Phase (Restore to Active)"
+                              className="p-1.5 rounded-lg hover:bg-surface-hover text-brand hover:text-brand-hover flex items-center justify-center cursor-pointer"
+                            >
+                              <ArchiveRestore className="w-4 h-4" />
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleArchivePhase(phase.id)}
+                              title="Archive Phase"
+                              className="p-1.5 rounded-lg hover:bg-surface-hover text-muted hover:text-ink flex items-center justify-center cursor-pointer"
+                            >
+                              <Archive className="w-4 h-4" />
+                            </button>
+                          )}
                           <button
                             onClick={() => handleDeletePhase(phase.id)}
                             disabled={deletingPhaseId === phase.id}
@@ -2979,7 +3213,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Tasks List */}
+                  {/* Tasks List (Collapsible) */}
+                  {expanded && (
                   <div className="divide-y divide-line">
                     {phase.tasks.length === 0 ? (
                       <div className="p-4 text-xs text-muted italic text-center">
@@ -3367,8 +3602,10 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                       })
                     )}
                   </div>
+                  )}
                 </div>
-              ));
+                );
+              });
             })()}
           </div>
         </div>
