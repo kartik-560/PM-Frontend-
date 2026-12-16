@@ -17,6 +17,13 @@ import { apiFetch } from '../lib/api.ts';
 import { getSocket } from '../lib/socket.ts';
 import { IncomingCallModal } from '../components/IncomingCallModal.tsx';
 import { ActiveCallBar } from '../components/ActiveCallBar.tsx';
+import {
+  initCallAudioUnlock,
+  startIncomingRingtone,
+  startOutgoingRingback,
+  playCallEndTone,
+  stopAllCallSounds,
+} from '../utils/callSounds.ts';
 
 export type CallStatus = 'idle' | 'calling' | 'ringing' | 'connecting' | 'connected';
 
@@ -96,6 +103,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     callStatusRef.current = callStatus;
   }, [callStatus]);
 
+  useEffect(() => {
+    return initCallAudioUnlock();
+  }, []);
+
   const showCallToast = useCallback((msg: string) => {
     setCallToast(msg);
     if (toastTimerRef.current) {
@@ -140,6 +151,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const resetCallState = useCallback(async () => {
+    stopAllCallSounds(true);
     await cleanupAgoraResources();
     setActiveCall(null);
     setIncomingCall(null);
@@ -281,9 +293,11 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       setIncomingCall(payload);
       setCallStatus('ringing');
+      startIncomingRingtone(payload.callId);
     };
 
     const onHandled = (payload: { callId: string }) => {
+      stopAllCallSounds(true);
       setIncomingCall((prev) => {
         if (prev && prev.callId === payload.callId) {
           if (callStatusRef.current === 'ringing') {
@@ -299,6 +313,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       callId: string;
       participants?: CallParticipant[];
     }) => {
+      stopAllCallSounds(true);
       setActiveCall((prev) =>
         prev && prev.callId === payload.callId
           ? { ...prev, participants: payload.participants || prev.participants }
@@ -340,7 +355,13 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     const onEnded = (payload: { callId: string; reason?: string }) => {
+      const wasConnected =
+        callStatusRef.current === 'connected' && activeCallRef.current?.callId === payload.callId;
+      stopAllCallSounds(true);
       if (activeCallRef.current?.callId === payload.callId) {
+        if (wasConnected) {
+          playCallEndTone();
+        }
         if (payload.reason === 'disconnected') {
           showCallToast('Call ended (participant disconnected).');
         }
@@ -353,6 +374,17 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
           return prev;
         });
+      }
+    };
+
+    const onSocketDisconnect = () => {
+      stopAllCallSounds(false);
+    };
+
+    const onSocketConnectError = (err: Error) => {
+      if (callStatusRef.current === 'calling' || callStatusRef.current === 'connecting') {
+        showCallToast(`Real-time call server unreachable (${err.message || 'connection failed'}).`);
+        void resetCallState();
       }
     };
 
@@ -376,6 +408,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     socket.on('call:unavailable', onUnavailable);
     socket.on('call:ended', onEnded);
     socket.on('call:participant:left', onParticipantLeft);
+    socket.on('disconnect', onSocketDisconnect);
+    socket.on('connect_error', onSocketConnectError);
 
     return () => {
       socket.off('call:incoming', onIncoming);
@@ -387,6 +421,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       socket.off('call:unavailable', onUnavailable);
       socket.off('call:ended', onEnded);
       socket.off('call:participant:left', onParticipantLeft);
+      socket.off('disconnect', onSocketDisconnect);
+      socket.off('connect_error', onSocketConnectError);
     };
   }, [currentUser?.id, resetCallState, showCallToast]);
 
@@ -422,6 +458,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
+      stopAllCallSounds(false);
       void cleanupAgoraResources();
     };
   }, [cleanupAgoraResources, currentUser?.id]);
@@ -435,14 +472,25 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       const socket = getSocket(currentUser.id);
+      if (!socket.connected) {
+        showCallToast('Real-time connection unavailable. Please wait a moment and retry.');
+        return;
+      }
+
       setCallStatus('calling');
 
       try {
-        const initiateRes = await new Promise<any>((resolve) => {
+        const initiateRes = await new Promise<any>((resolve, reject) => {
+          const timeoutId = window.setTimeout(() => {
+            reject(new Error('Call server did not respond. Please check your real-time connection.'));
+          }, 8000);
           socket.emit(
             'call:initiate',
             { conversationId: input.conversationId, type: input.type },
-            (res: any) => resolve(res)
+            (res: any) => {
+              window.clearTimeout(timeoutId);
+              resolve(res);
+            }
           );
         });
 
@@ -460,6 +508,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           participants: initiateRes.participants || [],
         };
         setActiveCall(session);
+        startOutgoingRingback();
 
         await mintAndJoinAgora(input.conversationId, input.type, initiateRes.callId);
       } catch (err: any) {
@@ -476,15 +525,29 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const acceptIncomingCall = useCallback(async () => {
     if (!currentUser?.id || !incomingCall) return;
+    stopAllCallSounds(true);
     const targetCall = incomingCall;
     const socket = getSocket(currentUser.id);
+    if (!socket.connected) {
+      showCallToast('Real-time connection unavailable. Please retry.');
+      stopAllCallSounds(true);
+      setIncomingCall(null);
+      setCallStatus('idle');
+      return;
+    }
 
     setIncomingCall(null);
     setCallStatus('connecting');
 
     try {
-      const acceptRes = await new Promise<any>((resolve) => {
-        socket.emit('call:accept', { callId: targetCall.callId }, (res: any) => resolve(res));
+      const acceptRes = await new Promise<any>((resolve, reject) => {
+        const timeoutId = window.setTimeout(() => {
+          reject(new Error('Call server did not respond in time.'));
+        }, 8000);
+        socket.emit('call:accept', { callId: targetCall.callId }, (res: any) => {
+          window.clearTimeout(timeoutId);
+          resolve(res);
+        });
       });
 
       if (!acceptRes?.ok) {
@@ -516,12 +579,18 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const declineIncomingCall = useCallback(() => {
     if (!currentUser?.id || !incomingCall) return;
+    stopAllCallSounds(true);
     getSocket(currentUser.id).emit('call:reject', { callId: incomingCall.callId });
     setIncomingCall(null);
     setCallStatus('idle');
   }, [currentUser?.id, incomingCall]);
 
   const endCall = useCallback(async () => {
+    const wasConnected = callStatusRef.current === 'connected';
+    stopAllCallSounds(true);
+    if (wasConnected) {
+      playCallEndTone();
+    }
     const live = activeCallRef.current;
     if (live && currentUser?.id) {
       const socket = getSocket(currentUser.id);

@@ -4,12 +4,25 @@ import { API_BASE_URL, getAuthToken, isLocalNetwork } from './api.ts';
 let socket: Socket | null = null;
 const activeProjectRooms = new Set<string>();
 
+const rawSocketEnvUrl = (((import.meta as any).env?.VITE_SOCKET_URL || '') as string).trim();
+const cleanSocketEnvUrl = rawSocketEnvUrl.replace(/\/$/, '');
+const isDedicatedSocketServer = Boolean(
+  cleanSocketEnvUrl &&
+    (isLocalNetwork ||
+      !/^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/i.test(cleanSocketEnvUrl))
+);
+
 /**
  * Returns the sanitized target Socket.IO URL.
+ * - Prefers VITE_SOCKET_URL (dedicated persistent Node.js Socket.IO server)
  * - In Development (localhost & mobile on Wi-Fi): Empty string to leverage Vite proxy
- * - In Production: VITE_API_URL or API_BASE_URL (with trailing / and /api stripped), or window.location.origin
+ * - In Production fallback: VITE_API_URL or window.location.origin
  */
 export function getSocketUrl(): string {
+  if (isDedicatedSocketServer) {
+    return cleanSocketEnvUrl;
+  }
+
   if (API_BASE_URL) {
     return API_BASE_URL.replace(/\/api\/?$/, '').replace(/\/$/, '');
   }
@@ -32,11 +45,16 @@ export function getSocket(_userId?: string): Socket {
   const token = getAuthToken();
 
   if (!socket) {
-    console.log('[Socket] Initializing Socket.IO client (polling transport) pointing to:', socketUrl || '(same origin / local proxy)');
+    const useWebSocket = isDedicatedSocketServer || isLocalNetwork;
+    console.log(
+      '[Socket] Initializing Socket.IO client pointing to:',
+      socketUrl || '(same origin / local proxy)',
+      useWebSocket ? '(websocket + polling)' : '(polling)'
+    );
     socket = io(socketUrl, {
       auth: token ? { token } : undefined,
-      transports: ['polling'],
-      upgrade: false, // Prevent attempted WebSocket upgrades on environments that block WebSockets (like Vercel Serverless)
+      transports: useWebSocket ? ['websocket', 'polling'] : ['polling'],
+      upgrade: useWebSocket,
       withCredentials: true,
       reconnection: true,
       reconnectionAttempts: 10,

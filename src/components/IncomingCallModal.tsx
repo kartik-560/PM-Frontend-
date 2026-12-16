@@ -1,6 +1,7 @@
-import React from 'react';
-import { Phone, PhoneOff, Users } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Phone, PhoneOff, Users, VolumeX } from 'lucide-react';
 import type { IncomingCallSession } from '../context/CallContext.tsx';
+import { stopAllCallSounds } from '../utils/callSounds.ts';
 
 interface IncomingCallModalProps {
   incomingCall: IncomingCallSession;
@@ -22,6 +23,16 @@ export const IncomingCallModal: React.FC<IncomingCallModalProps> = ({
   onDecline,
 }) => {
   const isGroup = incomingCall.type === 'group';
+  const [isSilenced, setIsSilenced] = useState(false);
+
+  useEffect(() => {
+    setIsSilenced(false);
+  }, [incomingCall.callId]);
+
+  const handleSilence = () => {
+    stopAllCallSounds(true);
+    setIsSilenced(true);
+  };
 
   return (
     <div
@@ -29,7 +40,7 @@ export const IncomingCallModal: React.FC<IncomingCallModalProps> = ({
       aria-label="Incoming voice call"
       className="fixed top-4 right-4 left-4 sm:left-auto sm:w-88 z-[75] bg-surface border border-line rounded-2xl shadow-2xl p-4 space-y-4 animate-in fade-in slide-in-from-top-3 duration-200"
     >
-      <div className="flex items-center gap-3">
+      <div className="flex items-start gap-3">
         <div className="relative shrink-0">
           <span className="absolute inset-0 rounded-full bg-emerald-500/30 animate-ping" />
           <div className="relative w-12 h-12 rounded-full bg-brand/15 text-brand border border-brand/30 flex items-center justify-center text-sm font-bold">
@@ -52,6 +63,21 @@ export const IncomingCallModal: React.FC<IncomingCallModalProps> = ({
             </p>
           )}
         </div>
+
+        <button
+          type="button"
+          onClick={handleSilence}
+          disabled={isSilenced}
+          title={isSilenced ? 'Ringtone silenced' : 'Silence ringtone'}
+          aria-label="Silence ringtone"
+          className={`p-1.5 rounded-lg border shrink-0 transition-colors ${
+            isSilenced
+              ? 'bg-surface-subtle border-line text-muted opacity-60 cursor-default'
+              : 'bg-surface-subtle hover:bg-surface-hover border-line text-muted hover:text-ink cursor-pointer'
+          }`}
+        >
+          <VolumeX className="w-4 h-4" />
+        </button>
       </div>
 
       <div className="flex items-center gap-2.5">
