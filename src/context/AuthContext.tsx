@@ -107,6 +107,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const res = await apiFetch('/api/auth/me');
       if (res.ok) {
         const data = await res.json();
+        if (data.token) {
+          setAuthToken(data.token);
+        }
         const user: User | null = data.currentUser || null;
         const identityKey = user ? `${user.id}:${user.companyId ?? 'superadmin'}` : null;
         if (lastTenantIdentityRef.current && identityKey && lastTenantIdentityRef.current !== identityKey) {
