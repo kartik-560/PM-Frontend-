@@ -32,12 +32,16 @@ export const MultiAssigneeSelect: React.FC<MultiAssigneeSelectProps> = ({
   const [open, setOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) {
       setSearchQuery('');
       return;
     }
+    const focusTimer = requestAnimationFrame(() => {
+      searchInputRef.current?.focus();
+    });
     const handleOutsideClick = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false);
@@ -51,6 +55,7 @@ export const MultiAssigneeSelect: React.FC<MultiAssigneeSelectProps> = ({
     document.addEventListener('mousedown', handleOutsideClick);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
+      cancelAnimationFrame(focusTimer);
       document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('keydown', handleKeyDown);
     };
@@ -119,6 +124,7 @@ export const MultiAssigneeSelect: React.FC<MultiAssigneeSelectProps> = ({
               <div className="relative flex-1">
                 <Search className="w-3.5 h-3.5 text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  ref={searchInputRef}
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}

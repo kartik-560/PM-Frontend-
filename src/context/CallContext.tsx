@@ -1,0 +1,598 @@
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+} from 'react';
+import AgoraRTC, {
+  AREAS,
+  IAgoraRTCClient,
+  IMicrophoneAudioTrack,
+  IAgoraRTCRemoteUser,
+} from 'agora-rtc-sdk-ng';
+import { useAuth } from './AuthContext.tsx';
+import { apiFetch } from '../lib/api.ts';
+import { getSocket } from '../lib/socket.ts';
+import { IncomingCallModal } from '../components/IncomingCallModal.tsx';
+import { ActiveCallBar } from '../components/ActiveCallBar.tsx';
+
+export type CallStatus = 'idle' | 'calling' | 'ringing' | 'connecting' | 'connected';
+
+export interface CallParticipant {
+  id: string;
+  name: string;
+  uid: number;
+}
+
+export interface ActiveCallSession {
+  callId: string;
+  conversationId: string;
+  projectId: string;
+  type: 'direct' | 'group';
+  targetName: string;
+  groupName?: string;
+  participants: CallParticipant[];
+}
+
+export interface IncomingCallSession {
+  callId: string;
+  conversationId: string;
+  projectId: string;
+  type: 'direct' | 'group';
+  caller: { id: string; name: string };
+  groupName?: string;
+}
+
+interface StartCallInput {
+  conversationId: string;
+  type: 'direct' | 'group';
+  targetName: string;
+  groupName?: string;
+}
+
+interface CallContextValue {
+  callStatus: CallStatus;
+  activeCall: ActiveCallSession | null;
+  incomingCall: IncomingCallSession | null;
+  isMuted: boolean;
+  isSpeaking: boolean;
+  callDurationSeconds: number;
+  startCall: (input: StartCallInput) => Promise<void>;
+  acceptIncomingCall: () => Promise<void>;
+  declineIncomingCall: () => void;
+  endCall: () => Promise<void>;
+  toggleMute: () => Promise<void>;
+}
+
+const CallContext = createContext<CallContextValue | undefined>(undefined);
+
+AgoraRTC.setLogLevel(3); // Warning/Error only in console
+
+export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { currentUser } = useAuth();
+
+  const [callStatus, setCallStatus] = useState<CallStatus>('idle');
+  const [activeCall, setActiveCall] = useState<ActiveCallSession | null>(null);
+  const [incomingCall, setIncomingCall] = useState<IncomingCallSession | null>(null);
+  const [isMuted, setIsMuted] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [callDurationSeconds, setCallDurationSeconds] = useState(0);
+  const [callToast, setCallToast] = useState<string | null>(null);
+
+  const agoraClientRef = useRef<IAgoraRTCClient | null>(null);
+  const localAudioTrackRef = useRef<IMicrophoneAudioTrack | null>(null);
+  const activeCallRef = useRef<ActiveCallSession | null>(null);
+  const callStatusRef = useRef<CallStatus>('idle');
+  const directAutoEndTimerRef = useRef<number | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    activeCallRef.current = activeCall;
+  }, [activeCall]);
+
+  useEffect(() => {
+    callStatusRef.current = callStatus;
+  }, [callStatus]);
+
+  const showCallToast = useCallback((msg: string) => {
+    setCallToast(msg);
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setCallToast(null);
+    }, 4500);
+  }, []);
+
+  const cleanupAgoraResources = useCallback(async () => {
+    if (directAutoEndTimerRef.current) {
+      window.clearTimeout(directAutoEndTimerRef.current);
+      directAutoEndTimerRef.current = null;
+    }
+
+    const track = localAudioTrackRef.current;
+    localAudioTrackRef.current = null;
+    if (track) {
+      try {
+        track.stop();
+        track.close();
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+
+    const client = agoraClientRef.current;
+    agoraClientRef.current = null;
+    if (client) {
+      try {
+        client.removeAllListeners();
+        await client.leave();
+      } catch {
+        // Ignore leave errors
+      }
+    }
+
+    setIsMuted(false);
+    setIsSpeaking(false);
+    setCallDurationSeconds(0);
+  }, []);
+
+  const resetCallState = useCallback(async () => {
+    await cleanupAgoraResources();
+    setActiveCall(null);
+    setIncomingCall(null);
+    setCallStatus('idle');
+  }, [cleanupAgoraResources]);
+
+  const mintAndJoinAgora = useCallback(
+    async (conversationId: string, type: 'direct' | 'group', callId: string) => {
+      const tokenRes = await apiFetch('/api/calls/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ conversationId, type }),
+      });
+      const tokenData = await tokenRes.json().catch(() => ({}));
+      if (!tokenRes.ok) {
+        throw new Error(tokenData.error || 'Failed to get voice call token');
+      }
+
+      const { appId, channelName, token, uid } = tokenData as {
+        appId: string;
+        channelName: string;
+        token: string;
+        uid: number;
+      };
+
+      let micTrack: IMicrophoneAudioTrack;
+      try {
+        micTrack = await AgoraRTC.createMicrophoneAudioTrack({
+          AEC: true,
+          ANS: true,
+          AGC: true,
+        });
+      } catch (micErr: any) {
+        const errName = micErr?.name || micErr?.code || '';
+        if (
+          errName === 'NotAllowedError' ||
+          errName === 'PERMISSION_DENIED' ||
+          String(micErr?.message || '').toLowerCase().includes('permission')
+        ) {
+          throw new Error(
+            'Microphone permission denied. Please allow mic access in your browser settings.'
+          );
+        }
+        throw new Error('Could not access microphone for voice call.');
+      }
+
+      AgoraRTC.setArea([AREAS.INDIA]);
+      const client = AgoraRTC.createClient({ mode: 'rtc', codec: 'vp8' });
+      agoraClientRef.current = client;
+      localAudioTrackRef.current = micTrack;
+
+      client.on('user-published', async (user: IAgoraRTCRemoteUser, mediaType: 'audio' | 'video') => {
+        if (mediaType !== 'audio') return;
+        try {
+          await client.subscribe(user, 'audio');
+          user.audioTrack?.play();
+          if (directAutoEndTimerRef.current) {
+            window.clearTimeout(directAutoEndTimerRef.current);
+            directAutoEndTimerRef.current = null;
+          }
+          setCallStatus('connected');
+        } catch (err) {
+          console.error('[Agora] Failed to subscribe to remote audio:', err);
+        }
+      });
+
+      client.on('user-unpublished', (_user: IAgoraRTCRemoteUser, mediaType: 'audio' | 'video') => {
+        if (mediaType === 'audio') {
+          // Track stops automatically on unpublish
+        }
+      });
+
+      client.on('user-left', () => {
+        const live = activeCallRef.current;
+        if (live?.type === 'direct') {
+          // Auto-end 1-on-1 call 3 seconds after the other user leaves
+          if (directAutoEndTimerRef.current) {
+            window.clearTimeout(directAutoEndTimerRef.current);
+          }
+          directAutoEndTimerRef.current = window.setTimeout(() => {
+            if (currentUser?.id) {
+              getSocket(currentUser.id).emit('call:end', { callId });
+            }
+            void resetCallState();
+          }, 3000);
+        }
+      });
+
+      client.on('token-privilege-will-expire', async () => {
+        try {
+          const refreshRes = await apiFetch('/api/calls/token', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ conversationId, type }),
+          });
+          if (refreshRes.ok) {
+            const refreshed = await refreshRes.json();
+            if (refreshed?.token && agoraClientRef.current) {
+              await agoraClientRef.current.renewToken(refreshed.token);
+            }
+          }
+        } catch (err) {
+          console.error('[Agora] Failed to renew token:', err);
+        }
+      });
+
+      client.enableAudioVolumeIndicator();
+      client.on('volume-indicator', (volumes) => {
+        const speaking = volumes.some((v) => v.level > 8);
+        setIsSpeaking(speaking);
+      });
+
+      await client.join(appId, channelName, token, uid);
+      await client.publish([micTrack]);
+    },
+    [currentUser?.id, resetCallState]
+  );
+
+  // Live MM:SS timer while connected
+  useEffect(() => {
+    if (callStatus !== 'connected') {
+      setCallDurationSeconds(0);
+      return;
+    }
+    const interval = window.setInterval(() => {
+      setCallDurationSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [callStatus]);
+
+  // Socket.IO Call Signaling Listeners
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    const socket = getSocket(currentUser.id);
+
+    const onIncoming = (payload: IncomingCallSession) => {
+      if (callStatusRef.current !== 'idle' || activeCallRef.current) {
+        return;
+      }
+      setIncomingCall(payload);
+      setCallStatus('ringing');
+    };
+
+    const onHandled = (payload: { callId: string }) => {
+      setIncomingCall((prev) => {
+        if (prev && prev.callId === payload.callId) {
+          if (callStatusRef.current === 'ringing') {
+            setCallStatus('idle');
+          }
+          return null;
+        }
+        return prev;
+      });
+    };
+
+    const onAccepted = (payload: {
+      callId: string;
+      participants?: CallParticipant[];
+    }) => {
+      setActiveCall((prev) =>
+        prev && prev.callId === payload.callId
+          ? { ...prev, participants: payload.participants || prev.participants }
+          : prev
+      );
+      setCallStatus('connected');
+    };
+
+    const onRejected = (payload: { callId: string; rejectedBy?: { name?: string } }) => {
+      if (activeCallRef.current?.callId === payload.callId) {
+        showCallToast(`${payload.rejectedBy?.name || 'User'} declined the call.`);
+        void resetCallState();
+      }
+    };
+
+    const onMissed = (payload: { callId: string }) => {
+      if (activeCallRef.current?.callId === payload.callId) {
+        showCallToast('No answer — call timed out.');
+        void resetCallState();
+      } else {
+        setIncomingCall((prev) => {
+          if (prev && prev.callId === payload.callId) {
+            setCallStatus('idle');
+            return null;
+          }
+          return prev;
+        });
+      }
+    };
+
+    const onBusy = () => {
+      showCallToast('User is busy on another call.');
+      void resetCallState();
+    };
+
+    const onUnavailable = (payload: { message?: string }) => {
+      showCallToast(payload?.message || 'User is currently offline.');
+      void resetCallState();
+    };
+
+    const onEnded = (payload: { callId: string; reason?: string }) => {
+      if (activeCallRef.current?.callId === payload.callId) {
+        if (payload.reason === 'disconnected') {
+          showCallToast('Call ended (participant disconnected).');
+        }
+        void resetCallState();
+      } else {
+        setIncomingCall((prev) => {
+          if (prev && prev.callId === payload.callId) {
+            setCallStatus('idle');
+            return null;
+          }
+          return prev;
+        });
+      }
+    };
+
+    const onParticipantLeft = (payload: {
+      callId: string;
+      participants?: CallParticipant[];
+    }) => {
+      setActiveCall((prev) =>
+        prev && prev.callId === payload.callId && payload.participants
+          ? { ...prev, participants: payload.participants }
+          : prev
+      );
+    };
+
+    socket.on('call:incoming', onIncoming);
+    socket.on('call:handled', onHandled);
+    socket.on('call:accepted', onAccepted);
+    socket.on('call:rejected', onRejected);
+    socket.on('call:missed', onMissed);
+    socket.on('call:busy', onBusy);
+    socket.on('call:unavailable', onUnavailable);
+    socket.on('call:ended', onEnded);
+    socket.on('call:participant:left', onParticipantLeft);
+
+    return () => {
+      socket.off('call:incoming', onIncoming);
+      socket.off('call:handled', onHandled);
+      socket.off('call:accepted', onAccepted);
+      socket.off('call:rejected', onRejected);
+      socket.off('call:missed', onMissed);
+      socket.off('call:busy', onBusy);
+      socket.off('call:unavailable', onUnavailable);
+      socket.off('call:ended', onEnded);
+      socket.off('call:participant:left', onParticipantLeft);
+    };
+  }, [currentUser?.id, resetCallState, showCallToast]);
+
+  // Cleanup on browser tab close / unmount to prevent zombie Agora minutes
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      const live = activeCallRef.current;
+      if (live && currentUser?.id) {
+        const socket = getSocket(currentUser.id);
+        if (callStatusRef.current === 'calling') {
+          socket.emit('call:cancel', { callId: live.callId });
+        } else {
+          socket.emit('call:end', { callId: live.callId });
+        }
+      }
+      if (localAudioTrackRef.current) {
+        try {
+          localAudioTrackRef.current.stop();
+          localAudioTrackRef.current.close();
+        } catch {
+          // ignore
+        }
+      }
+      if (agoraClientRef.current) {
+        try {
+          void agoraClientRef.current.leave();
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      void cleanupAgoraResources();
+    };
+  }, [cleanupAgoraResources, currentUser?.id]);
+
+  const startCall = useCallback(
+    async (input: StartCallInput) => {
+      if (!currentUser?.id) return;
+      if (callStatusRef.current !== 'idle') {
+        showCallToast('You are already in a call.');
+        return;
+      }
+
+      const socket = getSocket(currentUser.id);
+      setCallStatus('calling');
+
+      try {
+        const initiateRes = await new Promise<any>((resolve) => {
+          socket.emit(
+            'call:initiate',
+            { conversationId: input.conversationId, type: input.type },
+            (res: any) => resolve(res)
+          );
+        });
+
+        if (!initiateRes?.ok || !initiateRes?.callId) {
+          throw new Error(initiateRes?.error || 'Could not start call.');
+        }
+
+        const session: ActiveCallSession = {
+          callId: initiateRes.callId,
+          conversationId: input.conversationId,
+          projectId: initiateRes.projectId || '',
+          type: input.type,
+          targetName: input.targetName,
+          groupName: input.groupName || initiateRes.groupName,
+          participants: initiateRes.participants || [],
+        };
+        setActiveCall(session);
+
+        await mintAndJoinAgora(input.conversationId, input.type, initiateRes.callId);
+      } catch (err: any) {
+        const live = activeCallRef.current;
+        if (live?.callId) {
+          socket.emit('call:cancel', { callId: live.callId });
+        }
+        showCallToast(err?.message || 'Failed to start voice call.');
+        await resetCallState();
+      }
+    },
+    [currentUser?.id, mintAndJoinAgora, resetCallState, showCallToast]
+  );
+
+  const acceptIncomingCall = useCallback(async () => {
+    if (!currentUser?.id || !incomingCall) return;
+    const targetCall = incomingCall;
+    const socket = getSocket(currentUser.id);
+
+    setIncomingCall(null);
+    setCallStatus('connecting');
+
+    try {
+      const acceptRes = await new Promise<any>((resolve) => {
+        socket.emit('call:accept', { callId: targetCall.callId }, (res: any) => resolve(res));
+      });
+
+      if (!acceptRes?.ok) {
+        throw new Error(acceptRes?.error || 'Call is no longer available.');
+      }
+
+      const session: ActiveCallSession = {
+        callId: targetCall.callId,
+        conversationId: targetCall.conversationId,
+        projectId: targetCall.projectId,
+        type: targetCall.type,
+        targetName:
+          targetCall.type === 'group'
+            ? targetCall.groupName || 'Group Discussion'
+            : targetCall.caller.name,
+        groupName: targetCall.groupName,
+        participants: acceptRes.participants || [],
+      };
+      setActiveCall(session);
+
+      await mintAndJoinAgora(targetCall.conversationId, targetCall.type, targetCall.callId);
+      setCallStatus('connected');
+    } catch (err: any) {
+      socket.emit('call:end', { callId: targetCall.callId });
+      showCallToast(err?.message || 'Failed to join voice call.');
+      await resetCallState();
+    }
+  }, [currentUser?.id, incomingCall, mintAndJoinAgora, resetCallState, showCallToast]);
+
+  const declineIncomingCall = useCallback(() => {
+    if (!currentUser?.id || !incomingCall) return;
+    getSocket(currentUser.id).emit('call:reject', { callId: incomingCall.callId });
+    setIncomingCall(null);
+    setCallStatus('idle');
+  }, [currentUser?.id, incomingCall]);
+
+  const endCall = useCallback(async () => {
+    const live = activeCallRef.current;
+    if (live && currentUser?.id) {
+      const socket = getSocket(currentUser.id);
+      if (callStatusRef.current === 'calling') {
+        socket.emit('call:cancel', { callId: live.callId });
+      } else {
+        socket.emit('call:end', { callId: live.callId });
+      }
+    }
+    await resetCallState();
+  }, [currentUser?.id, resetCallState]);
+
+  const toggleMute = useCallback(async () => {
+    const track = localAudioTrackRef.current;
+    if (!track) return;
+    const nextMuted = !isMuted;
+    await track.setMuted(nextMuted);
+    setIsMuted(nextMuted);
+  }, [isMuted]);
+
+  return (
+    <CallContext.Provider
+      value={{
+        callStatus,
+        activeCall,
+        incomingCall,
+        isMuted,
+        isSpeaking,
+        callDurationSeconds,
+        startCall,
+        acceptIncomingCall,
+        declineIncomingCall,
+        endCall,
+        toggleMute,
+      }}
+    >
+      {children}
+
+      {callToast && (
+        <div className="fixed top-5 right-5 z-[70] px-4 py-2.5 rounded-xl bg-surface border border-line shadow-xl text-xs font-semibold text-ink animate-in fade-in slide-in-from-top-2 duration-200">
+          {callToast}
+        </div>
+      )}
+
+      {incomingCall && (
+        <IncomingCallModal
+          incomingCall={incomingCall}
+          onAccept={acceptIncomingCall}
+          onDecline={declineIncomingCall}
+        />
+      )}
+
+      {activeCall && callStatus !== 'idle' && (
+        <ActiveCallBar
+          activeCall={activeCall}
+          callStatus={callStatus}
+          isMuted={isMuted}
+          isSpeaking={isSpeaking}
+          durationSeconds={callDurationSeconds}
+          onToggleMute={toggleMute}
+          onEndCall={endCall}
+        />
+      )}
+    </CallContext.Provider>
+  );
+};
+
+export function useCall(): CallContextValue {
+  const ctx = useContext(CallContext);
+  if (!ctx) {
+    throw new Error('useCall must be used within a CallProvider');
+  }
+  return ctx;
+}

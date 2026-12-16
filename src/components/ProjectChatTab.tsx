@@ -14,8 +14,10 @@ import {
   CheckCheck,
   Trash2,
   Loader2,
+  Phone,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
+import { useCall } from '../context/CallContext.tsx';
 import { getSocket, joinProjectRoom, leaveProjectRoom } from '../lib/socket.ts';
 import { apiFetch } from '../lib/api.ts';
 import {
@@ -89,6 +91,7 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
   initialConversationId,
 }) => {
   const { currentUser } = useAuth();
+  const { callStatus, startCall } = useCall();
 
   // Navigation mode: 'group' discussion or 'direct' private messages
   const [activeTab, setActiveTab] = useState<'group' | 'direct'>('group');
@@ -1058,29 +1061,54 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
               )}
             </div>
 
-            {/* Member count & avatars for group chat */}
-            {activeTab === 'group' && (
-              <div className="flex items-center gap-1.5 shrink-0">
-                <div className="flex -space-x-1.5 overflow-hidden">
-                  {membersList.slice(0, 4).map((m) => (
-                    <img
-                      key={m.id}
-                      src={
-                        m.avatarUrl ||
-                        `https://api.dicebear.com/7.x/initials/svg?seed=${m.name}`
-                      }
-                      alt={m.name}
-                      title={m.name}
-                      className="w-5 h-5 sm:w-6 sm:h-6 rounded-full border-2 border-white object-cover"
-                      referrerPolicy="no-referrer"
-                    />
-                  ))}
+            {/* Right header actions: Member count (group) + Voice Call button */}
+            <div className="flex items-center gap-2 shrink-0">
+              {activeTab === 'group' && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex -space-x-1.5 overflow-hidden">
+                    {membersList.slice(0, 4).map((m) => (
+                      <img
+                        key={m.id}
+                        src={
+                          m.avatarUrl ||
+                          `https://api.dicebear.com/7.x/initials/svg?seed=${m.name}`
+                        }
+                        alt={m.name}
+                        title={m.name}
+                        className="w-5 h-5 sm:w-6 sm:h-6 rounded-full border-2 border-white object-cover"
+                        referrerPolicy="no-referrer"
+                      />
+                    ))}
+                  </div>
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-muted ml-0.5">
+                    {membersList.length} {membersList.length === 1 ? 'member' : 'members'}
+                  </span>
                 </div>
-                <span className="text-[10px] sm:text-[11px] font-semibold text-muted ml-0.5">
-                  {membersList.length} {membersList.length === 1 ? 'member' : 'members'}
-                </span>
-              </div>
-            )}
+              )}
+
+              {activeConversation && (
+                <button
+                  type="button"
+                  disabled={callStatus !== 'idle'}
+                  onClick={() => {
+                    const isGroup = activeConversation.type === 'GROUP';
+                    void startCall({
+                      conversationId: activeConversation.id,
+                      type: isGroup ? 'group' : 'direct',
+                      targetName: isGroup
+                        ? `#${projectName} Group Discussion`
+                        : activeConversation.otherUser?.name || 'Team Member',
+                      groupName: isGroup ? `#${projectName}` : undefined,
+                    });
+                  }}
+                  title={callStatus !== 'idle' ? 'Already in a call' : 'Start voice call'}
+                  aria-label="Start voice call"
+                  className="p-2 rounded-xl bg-surface hover:bg-surface-hover border border-line text-ink hover:text-brand disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                >
+                  <Phone className="w-4 h-4" />
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Messages Stream */}

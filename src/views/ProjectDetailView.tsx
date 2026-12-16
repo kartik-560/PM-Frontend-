@@ -1089,6 +1089,14 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             ? [currentUser.id]
             : [];
 
+      if (effectiveAssigneeIds.length === 0) {
+        hasValidationError = true;
+        return {
+          ...row,
+          error: 'Please select at least one assignee.',
+        };
+      }
+
       for (const uid of effectiveAssigneeIds) {
         const assigned = assignableUsers.find((u) => u.id === uid);
         if (assigned?.isOnLeave) {
@@ -5091,7 +5099,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <div>
                           <label className="block text-xs font-semibold text-ink mb-1">
-                            {canAssignOthers ? 'Assignees' : 'Assignee'}
+                            {canAssignOthers ? 'Assignees' : 'Assignee'}{' '}
+                            <span className="text-red-500">*</span>
                           </label>
                           {row.isPrivate ? (
                             <div className="w-full px-3 py-2.5 rounded-xl border border-line-strong bg-surface text-sm text-ink min-h-[44px] flex items-center justify-between gap-2">

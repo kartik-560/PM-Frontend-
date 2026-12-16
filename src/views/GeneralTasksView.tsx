@@ -171,6 +171,11 @@ export const GeneralTasksView: React.FC = () => {
       showToast('error', 'Due date cannot be earlier than start date.');
       return;
     }
+    const effectiveAssigneeId = isPrivate ? currentUser?.id || '' : assigneeId;
+    if (!effectiveAssigneeId) {
+      showToast('error', 'Please select an assignee for this task.');
+      return;
+    }
 
     try {
       setSubmitting(true);
@@ -179,7 +184,7 @@ export const GeneralTasksView: React.FC = () => {
         description: description.trim() || null,
         phaseId: null,
         category,
-        assigneeId: isPrivate ? currentUser?.id || null : assigneeId || null,
+        assigneeId: effectiveAssigneeId,
         priority,
         plannedHours: Number(plannedHours) || 0,
         plannedStart,
@@ -697,13 +702,15 @@ export const GeneralTasksView: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-ink mb-1.5">Assignee</label>
+                  <label className="block text-xs font-semibold text-ink mb-1.5">
+                    Assignee <span className="text-red-500">*</span>
+                  </label>
                   <SoftSelect
                     value={isPrivate ? currentUser?.id || '' : assigneeId}
                     disabled={isPrivate}
                     onChange={(val) => setAssigneeId(val)}
                     options={[
-                      ...(canAssignOthers ? [{ value: '', label: 'Unassigned' }] : []),
+                      ...(!assigneeId ? [{ value: '', label: 'Select assignee...' }] : []),
                       ...assignableUsers.map((u: any) => ({
                         value: u.id,
                         label: u.name,
