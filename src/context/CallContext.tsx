@@ -94,6 +94,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const callStatusRef = useRef<CallStatus>('idle');
   const directAutoEndTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const incomingNotificationRef = useRef<Notification | null>(null);
 
   useEffect(() => {
     activeCallRef.current = activeCall;
@@ -281,6 +282,77 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }, 1000);
     return () => window.clearInterval(interval);
   }, [callStatus]);
+
+  // Flash browser tab title + show OS notification when incoming call arrives on a background tab
+  useEffect(() => {
+    if (callStatus !== 'ringing' || !incomingCall) {
+      if (incomingNotificationRef.current) {
+        try {
+          incomingNotificationRef.current.close();
+        } catch {
+          // ignore
+        }
+        incomingNotificationRef.current = null;
+      }
+      return;
+    }
+
+    const originalTitle = document.title;
+    const callerLabel =
+      incomingCall.type === 'group'
+        ? `${incomingCall.caller.name} (${incomingCall.groupName || 'Group'})`
+        : incomingCall.caller.name;
+    const alertTitle = `📞 Incoming call from ${callerLabel}`;
+
+    let showAlert = true;
+    document.title = alertTitle;
+    const titleInterval = window.setInterval(() => {
+      showAlert = !showAlert;
+      document.title = showAlert ? alertTitle : originalTitle;
+    }, 1000);
+
+    if (
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      Notification.permission === 'granted' &&
+      (document.visibilityState !== 'visible' || !document.hasFocus())
+    ) {
+      try {
+        const notif = new Notification(
+          incomingCall.type === 'group' ? 'Incoming Group Voice Call' : 'Incoming Voice Call',
+          {
+            body: `From ${callerLabel}`,
+            tag: `incoming-call-${incomingCall.callId}`,
+            requireInteraction: true,
+          }
+        );
+        notif.onclick = () => {
+          try {
+            window.focus();
+          } catch {
+            // ignore
+          }
+          notif.close();
+        };
+        incomingNotificationRef.current = notif;
+      } catch {
+        // Ignore if constructor is blocked on mobile Chrome
+      }
+    }
+
+    return () => {
+      window.clearInterval(titleInterval);
+      document.title = originalTitle;
+      if (incomingNotificationRef.current) {
+        try {
+          incomingNotificationRef.current.close();
+        } catch {
+          // ignore
+        }
+        incomingNotificationRef.current = null;
+      }
+    };
+  }, [callStatus, incomingCall]);
 
   // Socket.IO Call Signaling Listeners
   useEffect(() => {

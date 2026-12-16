@@ -172,11 +172,14 @@ function playIncomingChimeOnce(): void {
   const ctx = getOrCreateAudioContext();
   if (!ctx || ctx.state !== 'running') return;
 
-  // Pleasant two-note harmonic chime: D5 (587.33Hz) -> G5 (783.99Hz)
-  scheduleTone(ctx, 587.33, 0, 0.24, 0.12, 'sine');
-  scheduleTone(ctx, 1174.66, 0, 0.2, 0.03, 'triangle');
-  scheduleTone(ctx, 783.99, 0.22, 0.36, 0.12, 'sine');
-  scheduleTone(ctx, 1567.98, 0.22, 0.3, 0.03, 'triangle');
+  // Clear, audible two-note harmonic chime repeated twice in a ring burst
+  scheduleTone(ctx, 587.33, 0, 0.22, 0.42, 'sine');
+  scheduleTone(ctx, 1174.66, 0, 0.18, 0.14, 'triangle');
+  scheduleTone(ctx, 783.99, 0.2, 0.34, 0.45, 'sine');
+  scheduleTone(ctx, 1567.98, 0.2, 0.28, 0.14, 'triangle');
+
+  scheduleTone(ctx, 587.33, 0.65, 0.22, 0.38, 'sine');
+  scheduleTone(ctx, 783.99, 0.85, 0.36, 0.42, 'sine');
 }
 
 function playOutgoingPulseOnce(): void {
@@ -184,8 +187,8 @@ function playOutgoingPulseOnce(): void {
   if (!ctx || ctx.state !== 'running') return;
 
   // Standard subtle dual-sine ringback: 440Hz + 480Hz for 1.0s
-  scheduleTone(ctx, 440, 0, 1.0, 0.045, 'sine');
-  scheduleTone(ctx, 480, 0, 1.0, 0.045, 'sine');
+  scheduleTone(ctx, 440, 0, 1.0, 0.09, 'sine');
+  scheduleTone(ctx, 480, 0, 1.0, 0.09, 'sine');
 }
 
 /**
@@ -285,7 +288,7 @@ export function playCallEndTone(): void {
     osc.frequency.exponentialRampToValueAtTime(360, now + 0.18);
 
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.06, now + 0.015);
+    gain.gain.linearRampToValueAtTime(0.14, now + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
 
     osc.connect(gain);
