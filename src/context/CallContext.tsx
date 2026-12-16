@@ -311,38 +311,12 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       document.title = showAlert ? alertTitle : originalTitle;
     }, 1000);
 
-    if (
-      typeof window !== 'undefined' &&
-      'Notification' in window &&
-      Notification.permission === 'granted' &&
-      (document.visibilityState !== 'visible' || !document.hasFocus())
-    ) {
-      try {
-        const notif = new Notification(
-          incomingCall.type === 'group' ? 'Incoming Group Voice Call' : 'Incoming Voice Call',
-          {
-            body: `From ${callerLabel}`,
-            tag: `incoming-call-${incomingCall.callId}`,
-            requireInteraction: true,
-          }
-        );
-        notif.onclick = () => {
-          try {
-            window.focus();
-          } catch {
-            // ignore
-          }
-          notif.close();
-        };
-        incomingNotificationRef.current = notif;
-      } catch {
-        // Ignore if constructor is blocked on mobile Chrome
-      }
-    }
+    const notifTag = `incoming-call-${incomingCall.callId}`;
+    const notifTitle =
+      incomingCall.type === 'group' ? 'Incoming Group Voice Call' : 'Incoming Voice Call';
+    const notifBody = `From ${callerLabel}`;
 
-    return () => {
-      window.clearInterval(titleInterval);
-      document.title = originalTitle;
+    const closeCallNotifications = async () => {
       if (incomingNotificationRef.current) {
         try {
           incomingNotificationRef.current.close();
@@ -351,6 +325,72 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         incomingNotificationRef.current = null;
       }
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        try {
+          const reg =
+            (await navigator.serviceWorker.getRegistration('/')) ||
+            (await navigator.serviceWorker.getRegistrations())[0];
+          if (reg) {
+            const list = await reg.getNotifications({ tag: notifTag });
+            list.forEach((n) => n.close());
+          }
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    if (
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      Notification.permission === 'granted' &&
+      (document.visibilityState !== 'visible' || !document.hasFocus())
+    ) {
+      void (async () => {
+        try {
+          if ('serviceWorker' in navigator) {
+            const reg =
+              (await navigator.serviceWorker.getRegistration('/')) ||
+              (await navigator.serviceWorker.register('/sw.js', { scope: '/' }));
+            if (reg && 'showNotification' in reg) {
+              await reg.showNotification(notifTitle, {
+                body: notifBody,
+                tag: notifTag,
+                requireInteraction: true,
+                data: { url: window.location.pathname || '/chat' },
+              });
+              return;
+            }
+          }
+        } catch {
+          // Fall through to window.Notification
+        }
+
+        try {
+          const notif = new Notification(notifTitle, {
+            body: notifBody,
+            tag: notifTag,
+            requireInteraction: true,
+          });
+          notif.onclick = () => {
+            try {
+              window.focus();
+            } catch {
+              // ignore
+            }
+            notif.close();
+          };
+          incomingNotificationRef.current = notif;
+        } catch {
+          // Ignore if constructor is blocked
+        }
+      })();
+    }
+
+    return () => {
+      window.clearInterval(titleInterval);
+      document.title = originalTitle;
+      void closeCallNotifications();
     };
   }, [callStatus, incomingCall]);
 
