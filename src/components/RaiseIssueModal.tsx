@@ -16,9 +16,10 @@ import { PdfCanvasViewer } from './PdfCanvasViewer.tsx';
 import { SoftSelect } from './SoftSelect.tsx';
 import {
   BasketballUploader,
-  MAX_EVIDENCE_FILES,
   type SelectedEvidenceFile,
 } from './BasketballUploader.tsx';
+
+const MAX_PROOF_IMAGES = 5;
 
 interface RaiseIssueModalProps {
   isOpen: boolean;
@@ -55,6 +56,27 @@ export const RaiseIssueModal: React.FC<RaiseIssueModalProps> = ({
 
   const submittingRef = useRef<boolean>(false);
   const isEditMode = Boolean(editingIssue);
+  const existingAttachmentsCount =
+    isEditMode && editingIssue ? editingIssue.attachments?.length || 0 : 0;
+  const remainingProofSlots = Math.max(0, MAX_PROOF_IMAGES - existingAttachmentsCount);
+  const totalProofCount = existingAttachmentsCount + evidenceFiles.length;
+
+  const handleEvidenceFilesChange: React.Dispatch<
+    React.SetStateAction<SelectedEvidenceFile[]>
+  > = (updater) => {
+    setEvidenceFiles((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      const onlyImages = next.filter((ef) => ef.file.type.startsWith('image/'));
+      if (onlyImages.length < next.length) {
+        setFormError('Only image files are allowed for proof uploads.');
+      }
+      if (onlyImages.length > remainingProofSlots) {
+        setFormError('Maximum 5 proof images allowed per issue.');
+        return onlyImages.slice(0, remainingProofSlots);
+      }
+      return onlyImages;
+    });
+  };
 
   const { data: subProjects = [], isLoading: subProjectsLoading } = useProjectSubProjectsQuery(
     isOpen && projectId ? projectId : undefined,
@@ -120,13 +142,15 @@ export const RaiseIssueModal: React.FC<RaiseIssueModalProps> = ({
       return;
     }
 
-    // Check if any attached files have validation errors
-    if (!isEditMode) {
-      const invalidFile = evidenceFiles.find((ef) => ef.error);
-      if (invalidFile) {
-        setFormError(`Please remove invalid attachment "${invalidFile.file.name}": ${invalidFile.error}`);
-        return;
-      }
+    // Check if any attached files have validation errors or exceed 5 images
+    const invalidFile = evidenceFiles.find((ef) => ef.error);
+    if (invalidFile) {
+      setFormError(`Please remove invalid attachment "${invalidFile.file.name}": ${invalidFile.error}`);
+      return;
+    }
+    if (totalProofCount > MAX_PROOF_IMAGES) {
+      setFormError('Maximum 5 proof images allowed per issue.');
+      return;
     }
 
     if (submittingRef.current || submitting) return;
@@ -171,6 +195,24 @@ export const RaiseIssueModal: React.FC<RaiseIssueModalProps> = ({
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || (isEditMode ? 'Failed to update issue' : 'Failed to raise issue'));
+      }
+
+      if (isEditMode && editingIssue && evidenceFiles.length > 0) {
+        const uploadForm = new FormData();
+        evidenceFiles.forEach((ef) => {
+          uploadForm.append('evidence', ef.file);
+        });
+        const uploadRes = await apiFetch(`/api/issues/${editingIssue.id}/attachments`, {
+          method: 'POST',
+          body: uploadForm,
+        });
+        const uploadData = await uploadRes.json().catch(() => ({}));
+        if (!uploadRes.ok) {
+          throw new Error(uploadData.error || 'Failed to upload additional proof images');
+        }
+        if (Array.isArray(uploadData.attachments)) {
+          data.attachments = [...(data.attachments || editingIssue.attachments || []), ...uploadData.attachments];
+        }
       }
 
       // Cleanup preview URLs
@@ -373,53 +415,67 @@ export const RaiseIssueModal: React.FC<RaiseIssueModalProps> = ({
             </p>
           </div>
 
-          {/* 🏀 Proof / Evidence Upload — Basketball Experience (Create mode) */}
-          {!isEditMode && (
-            <>
-              <BasketballUploader
-                evidenceFiles={evidenceFiles}
-                setEvidenceFiles={setEvidenceFiles}
-                setFormError={setFormError}
-                isSubmitting={submitting}
-              />
+          {/* Proof / Evidence Images Upload (Create & Edit mode, max 5 total) */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-ink">
+                Proof Images ({totalProofCount} / {MAX_PROOF_IMAGES})
+              </span>
+              <span className="text-[11px] text-muted">
+                Images only (PNG, JPG, WEBP)
+              </span>
+            </div>
 
-              {evidenceFiles.length > 0 && (
-                <div className="p-3 rounded-xl bg-surface-subtle border border-line space-y-2">
-                  <div className="text-[11px] font-semibold text-muted uppercase tracking-wider flex items-center gap-1.5">
-                    <Paperclip className="w-3.5 h-3.5 text-accent" />
-                    Selected Proof Preview ({evidenceFiles.length})
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {evidenceFiles.map((ef) => {
-                      const isImg = ef.file.type.startsWith('image/') && Boolean(ef.previewUrl);
-                      const isPdf = ef.file.type === 'application/pdf';
-                      return (
-                        <button
-                          key={ef.id}
-                          type="button"
-                          onClick={() => setPreviewLocalFile(ef)}
-                          className="group flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-line bg-surface hover:border-accent text-xs cursor-pointer transition-colors"
-                          title={`Preview ${ef.file.name}`}
-                        >
-                          {isImg ? (
-                            <img
-                              src={ef.previewUrl}
-                              alt={ef.file.name}
-                              className="w-8 h-8 rounded object-cover border border-line shrink-0"
-                            />
-                          ) : (
-                            <FileText className="w-4 h-4 text-accent shrink-0" />
-                          )}
-                          <span className="max-w-[140px] truncate text-ink font-medium">{ef.file.name}</span>
-                          {(isImg || isPdf) && <Eye className="w-3.5 h-3.5 text-muted group-hover:text-accent shrink-0" />}
-                        </button>
-                      );
-                    })}
-                  </div>
+            {totalProofCount >= MAX_PROOF_IMAGES ? (
+              <div className="p-3 rounded-xl bg-surface-subtle border border-line text-xs text-muted text-center">
+                Maximum 5 proof images attached ({MAX_PROOF_IMAGES} / {MAX_PROOF_IMAGES}).
+              </div>
+            ) : (
+              <div className={totalProofCount >= MAX_PROOF_IMAGES ? 'pointer-events-none opacity-50' : ''}>
+                <BasketballUploader
+                  evidenceFiles={evidenceFiles}
+                  setEvidenceFiles={handleEvidenceFilesChange}
+                  setFormError={setFormError}
+                  isSubmitting={submitting}
+                />
+              </div>
+            )}
+
+            {evidenceFiles.length > 0 && (
+              <div className="p-3 rounded-xl bg-surface-subtle border border-line space-y-2">
+                <div className="text-[11px] font-semibold text-muted uppercase tracking-wider flex items-center gap-1.5">
+                  <Paperclip className="w-3.5 h-3.5 text-accent" />
+                  Selected Proof Preview ({evidenceFiles.length})
                 </div>
-              )}
-            </>
-          )}
+                <div className="flex flex-wrap gap-2">
+                  {evidenceFiles.map((ef) => {
+                    const isImg = ef.file.type.startsWith('image/') && Boolean(ef.previewUrl);
+                    return (
+                      <button
+                        key={ef.id}
+                        type="button"
+                        onClick={() => setPreviewLocalFile(ef)}
+                        className="group flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-line bg-surface hover:border-accent text-xs cursor-pointer transition-colors"
+                        title={`Preview ${ef.file.name}`}
+                      >
+                        {isImg ? (
+                          <img
+                            src={ef.previewUrl}
+                            alt={ef.file.name}
+                            className="w-8 h-8 rounded object-cover border border-line shrink-0"
+                          />
+                        ) : (
+                          <FileText className="w-4 h-4 text-accent shrink-0" />
+                        )}
+                        <span className="max-w-[140px] truncate text-ink font-medium">{ef.file.name}</span>
+                        {isImg && <Eye className="w-3.5 h-3.5 text-muted group-hover:text-accent shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Existing Proof / Evidence Preview (Edit mode) */}
           {isEditMode && editingIssue && editingIssue.attachments && editingIssue.attachments.length > 0 && (
@@ -490,6 +546,7 @@ export const RaiseIssueModal: React.FC<RaiseIssueModalProps> = ({
         <IssueEvidenceViewer
           issueId={editingIssue.id}
           attachment={previewExistingAtt}
+          attachments={editingIssue.attachments}
           onClose={() => setPreviewExistingAtt(null)}
         />
       )}

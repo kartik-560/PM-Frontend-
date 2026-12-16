@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext.tsx';
-import { apiFetch, apiUrl } from '../lib/api.ts';
+import { apiFetch } from '../lib/api.ts';
 import { useDebounce } from '../lib/useDebounce.ts';
 import {
   useIssuesQuery,
@@ -16,6 +16,7 @@ import { Issue, Project, IssueAttachment } from '../types.ts';
 import { SeverityBadge } from '../components/StatusBadge.tsx';
 import { RaiseIssueModal } from '../components/RaiseIssueModal.tsx';
 import { IssueEvidenceViewer } from '../components/IssueEvidenceViewer.tsx';
+import { IssueTableList } from '../components/IssueTableList.tsx';
 import { SoftSelect } from '../components/SoftSelect.tsx';
 import { exportIssuesToExcel } from '../services/issueExportService.ts';
 import {
@@ -37,6 +38,10 @@ import {
   ChevronUp,
   Trash2,
   Edit2,
+  Pencil,
+  Eye,
+  MoreVertical,
+  RotateCcw,
   Loader2,
   UserCheck,
 } from 'lucide-react';
@@ -156,6 +161,38 @@ export const IssuesView: React.FC<IssuesViewProps> = ({ onSelectProject }) => {
     setTimeout(() => setToastMessage(null), 5000);
   };
 
+  const handleMarkIssueResolved = async (issue: Issue) => {
+    try {
+      const res = await apiFetch(`/api/issues/${issue.id}/mark-resolved`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to mark issue resolved');
+      showToast('success', 'Issue marked resolved and sent to reporter for verification.');
+      invalidateIssueQueries(queryClient, currentUser?.id, issue.projectId);
+      invalidateProjectQueries(queryClient, currentUser?.id, issue.projectId, { issues: true });
+    } catch (err: any) {
+      showToast('error', err.message || 'Failed to mark issue resolved');
+    }
+  };
+
+  const handleVerifyCloseIssue = async (issue: Issue) => {
+    try {
+      const res = await apiFetch(`/api/issues/${issue.id}/verify-close`, {
+        method: 'POST',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to verify and close issue');
+      showToast('success', 'Issue verified and closed.');
+      invalidateIssueQueries(queryClient, currentUser?.id, issue.projectId);
+      invalidateProjectQueries(queryClient, currentUser?.id, issue.projectId, { issues: true });
+    } catch (err: any) {
+      showToast('error', err.message || 'Failed to verify and close issue');
+    }
+  };
+
   const handleCloseIssue = async (issueId: string) => {
     try {
       const targetIssue = issues.find((i) => i.id === issueId);
@@ -204,17 +241,11 @@ export const IssuesView: React.FC<IssuesViewProps> = ({ onSelectProject }) => {
   };
 
   const [deletingIssueId, setDeletingIssueId] = useState<string | null>(null);
+  const [deleteConfirmIssue, setDeleteConfirmIssue] = useState<Issue | null>(null);
 
-  const handleDeleteIssue = async (issue: Issue) => {
-    const attCount = issue.attachments?.length || 0;
-    const confirmMsg =
-      attCount > 0
-        ? `Are you sure you want to permanently delete this issue and its ${attCount} image/document attachment(s)?\n\nThis will also permanently delete the files from Cloudinary storage.`
-        : `Are you sure you want to permanently delete this issue?`;
-
-    if (!window.confirm(confirmMsg)) {
-      return;
-    }
+  const handleConfirmDeleteIssue = async () => {
+    const issue = deleteConfirmIssue;
+    if (!issue) return;
 
     try {
       setDeletingIssueId(issue.id);
@@ -227,6 +258,7 @@ export const IssuesView: React.FC<IssuesViewProps> = ({ onSelectProject }) => {
         throw new Error(data.error || 'Failed to delete issue');
       }
 
+      setDeleteConfirmIssue(null);
       showToast('success', 'Issue and evidence files deleted permanently from cloud storage.');
       invalidateIssueQueries(queryClient, currentUser?.id, issue.projectId);
       invalidateProjectQueries(queryClient, currentUser?.id, issue.projectId, { issues: true });
@@ -797,290 +829,82 @@ export const IssuesView: React.FC<IssuesViewProps> = ({ onSelectProject }) => {
       {/* Issues List: Dense Table (md+) & Stacked Cards (< md) */}
       {!loading && !error && filteredIssues.length > 0 && (
         <>
-          <div className="hidden md:block crest-surface rounded-xl overflow-hidden">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="crest-table-header">
-                  <th className="py-3 pl-4 pr-2 w-10">
-                    <input
-                      type="checkbox"
-                      aria-label="Select all filtered issues"
-                      checked={
-                        filteredIssues.length > 0 &&
-                        filteredIssues.every((i) => selectedIds.includes(i.id))
-                      }
-                      onChange={toggleSelectAll}
-                      className="h-4 w-4 rounded border-line-strong accent-[#A8245B] cursor-pointer"
-                    />
-                  </th>
-                  <th className="py-3 px-4">Issue &amp; Project</th>
-                  <th className="py-3 px-4">Severity</th>
-                  <th className="py-3 px-4">State</th>
-                  <th className="py-3 px-4">Assignee</th>
-                  <th className="py-3 px-4">Raised</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line text-xs">
-                {paginatedIssues.map((issue) => {
-                  const isClosed = issue.state === 'Closed';
-                  const canManageIssue =
-                    isCEO ||
-                    (isProjectOwner &&
-                      (issue.project?.ownerId === currentUser?.id ||
-                        issue.raisedBy === currentUser?.id ||
-                        issue.ownerId === currentUser?.id)) ||
-                    issue.raisedBy === currentUser?.id ||
-                    issue.ownerId === currentUser?.id;
-                  return (
-                    <tr
-                      key={issue.id}
-                      id={`issue-item-${issue.id}`}
-                      className={`hover:bg-surface-hover/50 transition-colors ${
-                        selectedIds.includes(issue.id) ? 'bg-accent-soft/40' : ''
-                      }`}
-                    >
-                      <td className="py-3 pl-4 pr-2 w-10 align-top">
-                        <input
-                          type="checkbox"
-                          aria-label={`Select issue ${issue.title}`}
-                          checked={selectedIds.includes(issue.id)}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={() => toggleSelectIssue(issue.id)}
-                          className="mt-1 h-4 w-4 rounded border-line-strong accent-[#A8245B] cursor-pointer"
-                        />
-                      </td>
-                      <td className="py-3 px-4 max-w-md">
-                        <div className="font-semibold text-sm text-ink truncate">{issue.title}</div>
-                        <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-muted">
-                          <button
-                            type="button"
-                            onClick={() => onSelectProject(issue.projectId, 'issues')}
-                            className="hover:text-accent cursor-pointer truncate"
-                          >
-                            {issue.project?.name}
-                          </button>
-                          {issue.subProject && (
-                            <>
-                              <span>&bull;</span>
-                              <span className="text-accent truncate">{issue.subProject.name}</span>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <SeverityBadge severity={issue.severity} />
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <span
-                          className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                            isClosed
-                              ? 'bg-surface-subtle text-muted border-line'
-                              : issue.state === 'Pending Verification'
-                                ? 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30'
-                                : 'bg-accent-soft text-brand border-[#A8245B]/40'
-                          }`}
-                        >
-                          {issue.state === 'Pending Verification' ? 'Awaiting Verification' : issue.state}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        {issue.assignee ? (
-                          <span className="inline-flex items-center gap-1.5 text-ink">
-                            <img
-                              src={
-                                issue.assignee.avatarUrl ||
-                                `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(issue.assignee.name)}`
-                              }
-                              alt={issue.assignee.name}
-                              className="w-5 h-5 rounded-full border border-line"
-                            />
-                            <span className="truncate max-w-[110px]">{issue.assignee.name}</span>
-                          </span>
-                        ) : (
-                          <span className="text-muted">Unassigned</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-muted tabular-nums whitespace-nowrap">
-                        {new Date(issue.raisedAt).toLocaleDateString()}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {canManageIssue && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingIssue(issue);
-                                setShowRaiseModal(true);
-                              }}
-                              className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-surface-subtle cursor-pointer"
-                              title="Edit issue"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                          {isClosed && canManageIssue ? (
-                            <button
-                              onClick={() => {
-                                setReopenIssueId(issue.id);
-                                setShowReopenModal(true);
-                              }}
-                              className="px-2.5 py-1 rounded-lg bg-surface-subtle hover:bg-surface-hover border border-line text-[11px] font-semibold text-ink cursor-pointer"
-                            >
-                              Reopen
-                            </button>
-                          ) : !isClosed && canManageIssue ? (
-                            <button
-                              onClick={() => handleCloseIssue(issue.id)}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-[11px] font-semibold text-emerald-300 cursor-pointer"
-                            >
-                              Close
-                            </button>
-                          ) : null}
-                          {canManageIssue && (
-                            <button
-                              onClick={() => handleDeleteIssue(issue)}
-                              disabled={deletingIssueId === issue.id}
-                              className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15 cursor-pointer disabled:opacity-50"
-                              title="Delete issue"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                          <button
-                            onClick={() => onSelectProject(issue.projectId, 'issues')}
-                            className="p-1.5 rounded-lg text-muted hover:text-accent hover:bg-surface-subtle cursor-pointer"
-                            title="View in project"
-                          >
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="flex items-center justify-between px-1 mb-2">
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer">
+              <input
+                type="checkbox"
+                checked={
+                  filteredIssues.length > 0 &&
+                  filteredIssues.every((i) => selectedIds.includes(i.id))
+                }
+                onChange={toggleSelectAll}
+                className="h-4 w-4 rounded border-line-strong accent-[#A8245B] cursor-pointer"
+              />
+              <span>Select All ({filteredIssues.length})</span>
+            </label>
+            {selectedIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedIds([])}
+                className="text-xs font-semibold text-brand cursor-pointer"
+              >
+                Clear ({selectedIds.length})
+              </button>
+            )}
           </div>
 
-          <div className="md:hidden space-y-3">
-            <div className="flex items-center justify-between px-1">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={
-                    filteredIssues.length > 0 &&
-                    filteredIssues.every((i) => selectedIds.includes(i.id))
-                  }
-                  onChange={toggleSelectAll}
-                  className="h-4 w-4 rounded border-line-strong accent-[#A8245B] cursor-pointer"
-                />
-                <span>Select All ({filteredIssues.length})</span>
-              </label>
-              {selectedIds.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedIds([])}
-                  className="text-xs font-semibold text-brand cursor-pointer"
-                >
-                  Clear ({selectedIds.length})
-                </button>
-              )}
-            </div>
-            {paginatedIssues.map((issue) => {
-              const isClosed = issue.state === 'Closed';
-              const canManageIssue =
-                isCEO ||
-                (isProjectOwner &&
-                  (issue.project?.ownerId === currentUser?.id ||
-                    issue.raisedBy === currentUser?.id ||
-                    issue.ownerId === currentUser?.id)) ||
-                issue.raisedBy === currentUser?.id ||
-                issue.ownerId === currentUser?.id;
-              return (
-                <div
-                  key={issue.id}
-                  className="crest-surface p-4 rounded-xl space-y-3"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2.5 flex-1 min-w-0">
-                      <input
-                        type="checkbox"
-                        aria-label={`Select issue ${issue.title}`}
-                        checked={selectedIds.includes(issue.id)}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={() => toggleSelectIssue(issue.id)}
-                        className="mt-1 h-4 w-4 rounded border-line-strong accent-[#A8245B] cursor-pointer shrink-0"
-                      />
-                      <div className="space-y-1 flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <SeverityBadge severity={issue.severity} />
-                        <span
-                          className={`text-[11px] font-medium px-2 py-0.5 rounded-full border ${
-                            isClosed
-                              ? 'bg-surface-subtle text-muted border-line'
-                              : issue.state === 'Pending Verification'
-                                ? 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30'
-                                : 'bg-accent-soft text-brand border-transparent'
-                          }`}
-                        >
-                          {issue.state === 'Pending Verification' ? 'Awaiting Verification' : issue.state}
-                        </span>
-                      </div>
-                      <h4 className="font-bold text-sm text-ink leading-snug">{issue.title}</h4>
-                      <p className="text-xs text-muted line-clamp-2">{issue.detail}</p>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between text-xs text-muted pt-2 border-t border-line">
-                    <span className="truncate">{issue.project?.name}</span>
-                    <div className="flex items-center gap-2 shrink-0">
-                      {!isClosed && canManageIssue && (
-                        <button
-                          onClick={() => handleCloseIssue(issue.id)}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 text-[11px] font-semibold cursor-pointer"
-                        >
-                          Close
-                        </button>
-                      )}
-                      <button
-                        onClick={() => onSelectProject(issue.projectId, 'issues')}
-                        className="text-accent font-semibold flex items-center gap-1 cursor-pointer"
-                      >
-                        View <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <IssueTableList
+            issues={paginatedIssues}
+            showProjectColumn={true}
+            onProjectClick={(pid) => onSelectProject(pid, 'issues')}
+            selectable={true}
+            selectedIds={selectedIds}
+            onToggleSelect={toggleSelectIssue}
+            canManageIssue={(issue) =>
+              isCEO ||
+              (isProjectOwner &&
+                (issue.project?.ownerId === currentUser?.id ||
+                  issue.raisedBy === currentUser?.id ||
+                  issue.ownerId === currentUser?.id)) ||
+              issue.raisedBy === currentUser?.id ||
+              issue.ownerId === currentUser?.id
+            }
+            canMarkResolved={(issue) =>
+              issue.assigneeId === currentUser?.id ||
+              isCEO ||
+              isProjectOwner ||
+              issue.ownerId === currentUser?.id
+            }
+            canVerifyOrReopen={(issue) =>
+              issue.raisedBy === currentUser?.id ||
+              isCEO ||
+              isProjectOwner ||
+              issue.ownerId === currentUser?.id
+            }
+            onEditIssue={(issue) => {
+              setEditingIssue(issue);
+              setShowRaiseModal(true);
+            }}
+            onMarkResolved={handleMarkIssueResolved}
+            onVerifyClose={handleVerifyCloseIssue}
+            onCloseIssue={(issue) => handleCloseIssue(issue.id)}
+            onReopenIssue={(issue) => {
+              setReopenIssueId(issue.id);
+              setShowReopenModal(true);
+            }}
+            onDeleteIssue={(issue) => setDeleteConfirmIssue(issue)}
+            pagination={{
+              currentPage,
+              pageSize,
+              totalItems: filteredIssues.length,
+              onPageChange: setCurrentPage,
+              onPageSizeChange: (size) => {
+                setPageSize(size);
+                setCurrentPage(1);
+              },
+            }}
+          />
         </>
-      )}
-
-      {filteredIssues.length > pageSize && (
-        <div className="flex items-center justify-between pt-4 border-t border-line text-xs text-muted">
-          <div>
-            Page <span className="font-semibold text-ink">{currentPage}</span> of{' '}
-            <span className="font-semibold text-ink">{totalPages}</span> ({filteredIssues.length} total)
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              disabled={currentPage <= 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              className="px-3.5 py-1.5 rounded-lg border border-line-strong bg-surface hover:bg-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed font-medium text-ink cursor-pointer transition-colors"
-            >
-              Previous
-            </button>
-            <button
-              disabled={currentPage >= totalPages}
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              className="px-3.5 py-1.5 rounded-lg border border-line-strong bg-surface hover:bg-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed font-medium text-ink cursor-pointer transition-colors"
-            >
-              Next
-            </button>
-          </div>
-        </div>
       )}
 
       {/* RAISE / EDIT ISSUE MODAL */}
@@ -1170,6 +994,59 @@ export const IssuesView: React.FC<IssuesViewProps> = ({ onSelectProject }) => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* DELETE ISSUE CONFIRMATION MODAL */}
+      {deleteConfirmIssue && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+          onClick={() => setDeleteConfirmIssue(null)}
+        >
+          <div
+            className="w-full max-w-md bg-surface rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 shadow-2xl border-t sm:border border-line space-y-4 animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h4 className="font-display text-base font-bold text-ink">Delete Issue Permanently</h4>
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmIssue(null)}
+                className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-surface-subtle cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-muted leading-relaxed">
+              Are you sure you want to permanently delete{' '}
+              <span className="font-semibold text-ink">"{deleteConfirmIssue.title}"</span>
+              {(deleteConfirmIssue.attachments?.length || 0) > 0
+                ? ` and its ${deleteConfirmIssue.attachments?.length} attachment(s)`
+                : ''}
+              ? This will permanently remove the issue and its cloud storage files.
+            </p>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmIssue(null)}
+                disabled={deletingIssueId === deleteConfirmIssue.id}
+                className="px-4 py-2 rounded-lg text-xs font-semibold bg-surface-subtle hover:bg-surface-hover text-ink border border-line cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteIssue}
+                disabled={deletingIssueId === deleteConfirmIssue.id}
+                className="px-4 py-2 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white disabled:opacity-50 cursor-pointer inline-flex items-center gap-1.5"
+              >
+                {deletingIssueId === deleteConfirmIssue.id && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                )}
+                Delete Issue
+              </button>
+            </div>
           </div>
         </div>
       )}

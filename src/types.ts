@@ -157,6 +157,31 @@ export interface AssignableMember {
   avatarUrl?: string | null;
 }
 
+export interface IssueActivityLog {
+  id: string;
+  issueId: string;
+  actorId: string;
+  action:
+    | 'CREATED'
+    | 'STATUS_CHANGED'
+    | 'ASSIGNEE_CHANGED'
+    | 'SEVERITY_CHANGED'
+    | 'UPDATED'
+    | 'ATTACHMENT_ADDED'
+    | 'ATTACHMENT_REMOVED'
+    | string;
+  fromValue?: string | null;
+  toValue?: string | null;
+  summary: string;
+  createdAt: string;
+  actor?: {
+    id: string;
+    name: string;
+    email?: string;
+    avatarUrl?: string | null;
+  } | null;
+}
+
 export interface Issue {
   id: string;
   projectId: string;
@@ -172,6 +197,8 @@ export interface Issue {
   raisedBy: string;
   raisedAt: string;
   closedAt: string | null;
+  createdAt?: string;
+  updatedAt?: string;
   resolutionNote?: string | null;
   reopenComment: string | null;
   project?: { id: string; name: string; ownerId?: string };
@@ -181,6 +208,7 @@ export interface Issue {
   assignee?: { id: string; name: string; email?: string; avatarUrl?: string | null } | null;
   raiser?: { id: string; name: string; avatarUrl?: string | null };
   attachments?: IssueAttachment[];
+  activityLogs?: IssueActivityLog[];
 }
 
 export interface Risk {

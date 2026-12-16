@@ -18,6 +18,7 @@ import { AlertsView } from './views/AlertsView.tsx';
 import { ProjectsView } from './views/ProjectsView.tsx';
 import { ProjectDetailView } from './views/ProjectDetailView.tsx';
 import { IssuesView } from './views/IssuesView.tsx';
+import { IssueDetailView } from './views/IssueDetailView.tsx';
 import { GeneralTasksView } from './views/GeneralTasksView.tsx';
 import { WorkloadView } from './views/WorkloadView.tsx';
 import { ChatView } from './views/ChatView.tsx';
@@ -359,9 +360,12 @@ function AuthenticatedLayout() {
   // Derive active bottom tab from current URL
   const currentPath = location.pathname;
   const isProjectDetail = currentPath.startsWith('/projects/');
+  const isIssueDetail = currentPath.startsWith('/issues/');
   const activeTab: NavTab = isProjectDetail
     ? 'projects'
-    : pathToTab[currentPath] ?? 'alerts';
+    : isIssueDetail
+      ? 'issues'
+      : pathToTab[currentPath] ?? 'alerts';
 
   // Lightweight unread notification count for top brand bar (tenant users only)
   const { data: unreadCountData } = useNotificationUnreadCountQuery(
@@ -512,6 +516,7 @@ function AuthenticatedLayout() {
               path="/issues"
               element={<IssuesView onSelectProject={handleSelectProject} />}
             />
+            <Route path="/issues/:issueId" element={<IssueDetailView />} />
             <Route path="/workload" element={<WorkloadView />} />
             <Route path="/chat" element={<ChatView />} />
             <Route
@@ -676,6 +681,7 @@ function AppRoutes() {
         <Route path="/projects/:projectId" element={null} />
         <Route path="/general-tasks" element={null} />
         <Route path="/issues" element={null} />
+        <Route path="/issues/:issueId" element={null} />
         <Route path="/workload" element={null} />
         <Route path="/chat" element={null} />
         <Route path="/calendar" element={null} />

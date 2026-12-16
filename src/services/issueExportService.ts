@@ -22,7 +22,10 @@ function extractFilename(contentDisposition: string | null): string {
   return `issues-export-${dateStamp}.xlsx`;
 }
 
-export async function exportIssuesToExcel(filters: IssueExportFilters): Promise<void> {
+export async function exportIssuesToExcel(
+  filters: IssueExportFilters,
+  customFilename?: string
+): Promise<void> {
   const params = new URLSearchParams();
 
   if (filters.ids && filters.ids.length > 0) {
@@ -70,7 +73,7 @@ export async function exportIssuesToExcel(filters: IssueExportFilters): Promise<
     throw new Error('Received an empty export file from the server.');
   }
 
-  const filename = extractFilename(res.headers.get('Content-Disposition'));
+  const filename = customFilename || extractFilename(res.headers.get('Content-Disposition'));
   const objectUrl = URL.createObjectURL(blob);
 
   try {

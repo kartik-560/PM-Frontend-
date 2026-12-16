@@ -80,6 +80,8 @@ export const queryKeys = {
     filters ? (['issues', userId, filters] as const) : (['issues', userId] as const),
   issuesSummary: (userId?: string, projectId?: string) =>
     ['issues-summary', userId, projectId] as const,
+  issueDetail: (userId?: string, issueId?: string) =>
+    ['issue-detail', userId, issueId] as const,
 
   // Risks
   risks: (userId?: string, filters?: RiskFilterParams) =>
@@ -918,7 +920,22 @@ export function useIssuesSummaryQuery(userId?: string, projectId?: string) {
 }
 
 /**
- * 12d. Risks List
+ * 12d. Single Issue Detail
+ */
+export function useIssueDetailQuery(userId?: string, issueId?: string) {
+  return useQuery<Issue>({
+    queryKey: queryKeys.issueDetail(userId, issueId),
+    queryFn: async ({ signal }) => {
+      return apiGet<Issue>(`/api/issues/${issueId}`, { signal });
+    },
+    enabled: !!userId && !!issueId,
+    staleTime: 20_000,
+    gcTime: 3 * 60_000,
+  });
+}
+
+/**
+ * 12e. Risks List
  */
 export function useRisksQuery(userId?: string, filters?: RiskFilterParams) {
   return useQuery<any[]>({
@@ -1376,6 +1393,7 @@ export function invalidateIssueQueries(qc: QueryClient, userId?: string, project
   qc.invalidateQueries({ queryKey: ['issues', userId] });
   qc.invalidateQueries({ queryKey: ['issues-summary', userId] });
   qc.invalidateQueries({ queryKey: ['issues-paginated', userId] });
+  qc.invalidateQueries({ queryKey: ['issue-detail', userId] });
   qc.invalidateQueries({ queryKey: queryKeys.alerts(userId) });
   qc.invalidateQueries({ queryKey: queryKeys.badges(userId) });
   if (projectId) {

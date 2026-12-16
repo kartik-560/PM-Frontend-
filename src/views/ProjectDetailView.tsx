@@ -7,6 +7,8 @@ import { Project, Phase, Task, Issue, IssueState, Risk, Milestone, QualityCheck,
 import { StatusBadge, PriorityBadge, SeverityBadge, TaskStateBadge } from '../components/StatusBadge.tsx';
 import { RaiseIssueModal } from '../components/RaiseIssueModal.tsx';
 import { IssueEvidenceViewer } from '../components/IssueEvidenceViewer.tsx';
+import { IssueTableList } from '../components/IssueTableList.tsx';
+import { exportIssuesToExcel } from '../services/issueExportService.ts';
 import { MultiAssigneeSelect, AssignableUserOption } from '../components/MultiAssigneeSelect.tsx';
 import { ProjectChatTab } from '../components/ProjectChatTab.tsx';
 import { ProjectBudgetTab } from '../components/ProjectBudgetTab.tsx';
@@ -129,6 +131,25 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const [issueCustomDate, setIssueCustomDate] = useState<string>('');
   const [issueSearch, setIssueSearch] = useState<string>('');
   const [showMobileIssueFilters, setShowMobileIssueFilters] = useState(false);
+  const [issuePage, setIssuePage] = useState(1);
+  const [issuePageSize, setIssuePageSize] = useState(10);
+  const [selectedIssueIds, setSelectedIssueIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    setIssuePage(1);
+    setSelectedIssueIds([]);
+  }, [
+    projectId,
+    issueSubProjectFilter,
+    issueStateFilter,
+    issueSeverityFilter,
+    issueRaisedByFilter,
+    issueAssignedToMe,
+    issueDatePreset,
+    issueCustomDate,
+    issueSearch,
+    issuePageSize,
+  ]);
   const mobileIssueFilterRef = useRef<HTMLDivElement>(null);
   const [editingIssueItem, setEditingIssueItem] = useState<Issue | null>(null);
   const [reopenAssigneeId, setReopenAssigneeId] = useState<string>('');
@@ -412,6 +433,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const [showNewIssueModal, setShowNewIssueModal] = useState(false);
   const [selectedEvidence, setSelectedEvidence] = useState<{ issueId: string; attachment: IssueAttachment } | null>(null);
   const [expandedSteps, setExpandedSteps] = useState<Record<string, boolean>>({});
+  const [isExportingIssues, setIsExportingIssues] = useState(false);
+  const [deleteConfirmIssue, setDeleteConfirmIssue] = useState<Issue | null>(null);
+  const [deletingIssueId, setDeletingIssueId] = useState<string | null>(null);
 
   const [showNewRiskModal, setShowNewRiskModal] = useState(false);
   const [newRiskDesc, setNewRiskDesc] = useState('');
@@ -1689,31 +1713,68 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   };
 
   // DELETE ISSUE (permanently deletes from DB and Cloudinary)
-  const handleDeleteIssue = async (issueId: string, title: string, attachmentsCount: number = 0) => {
-    const confirmMsg =
-      attachmentsCount > 0
-        ? `Are you sure you want to permanently delete issue "${title}" and its ${attachmentsCount} attachment(s)?\n\nThis will also permanently delete the files from Cloudinary storage.`
-        : `Are you sure you want to permanently delete issue "${title}"?`;
-
-    if (!window.confirm(confirmMsg)) return;
+  const handleConfirmDeleteIssue = async () => {
+    const issue = deleteConfirmIssue;
+    if (!issue) return;
 
     try {
-      const res = await apiFetch(`/api/issues/${issueId}`, { method: 'DELETE' });
+      setDeletingIssueId(issue.id);
+      const res = await apiFetch(`/api/issues/${issue.id}`, { method: 'DELETE' });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || 'Failed to delete issue');
       }
+      setDeleteConfirmIssue(null);
       setProject((prev) => {
         if (!prev) return prev;
         return {
           ...prev,
-          issues: (prev.issues || []).filter((i) => i.id !== issueId),
+          issues: (prev.issues || []).filter((i) => i.id !== issue.id),
         };
       });
       showToast('success', 'Issue and evidence files deleted permanently from cloud storage.');
       fetchProject(false, { issues: true });
     } catch (err: any) {
       showToast('error', err.message || 'Failed to delete issue');
+    } finally {
+      setDeletingIssueId(null);
+    }
+  };
+
+  const toggleSelectProjectIssue = (issueId: string) => {
+    setSelectedIssueIds((prev) =>
+      prev.includes(issueId) ? prev.filter((id) => id !== issueId) : [...prev, issueId]
+    );
+  };
+
+  const handleExportProjectIssues = async () => {
+    if (!project || isExportingIssues || project.issues.length === 0) return;
+    try {
+      setIsExportingIssues(true);
+      const safeName = project.name.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'Project';
+      if (selectedIssueIds.length > 0) {
+        await exportIssuesToExcel(
+          { ids: selectedIssueIds },
+          `Project_${safeName}_Issues.xlsx`
+        );
+      } else {
+        await exportIssuesToExcel(
+          {
+            projectId: project.id,
+            subProjectId: issueSubProjectFilter,
+            severity: issueSeverityFilter,
+            state: issueStateFilter,
+            search: issueSearch.trim() || undefined,
+            assignedToMe: issueAssignedToMe || undefined,
+          },
+          `Project_${safeName}_Issues.xlsx`
+        );
+      }
+      showToast('success', 'Project issues exported to Excel.');
+    } catch (err: any) {
+      showToast('error', err.message || 'Failed to export project issues.');
+    } finally {
+      setIsExportingIssues(false);
     }
   };
 
@@ -3735,7 +3796,52 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             <h3 className="font-display text-lg font-bold text-ink">
               Issues Log ({project.issues.length})
             </h3>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              {selectedIssueIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedIssueIds([])}
+                  className="px-2.5 py-2 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-surface-hover border border-line transition-colors cursor-pointer min-h-[44px]"
+                >
+                  Clear ({selectedIssueIds.length})
+                </button>
+              )}
+              <button
+                id="project-export-issues-btn"
+                type="button"
+                onClick={handleExportProjectIssues}
+                disabled={isExportingIssues || project.issues.length === 0}
+                className={`px-3.5 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${
+                  selectedIssueIds.length > 0
+                    ? 'bg-accent-soft border-brand/50 text-brand hover:bg-surface-hover'
+                    : 'bg-surface-subtle hover:bg-surface-hover border-line text-ink'
+                }`}
+                title={
+                  selectedIssueIds.length > 0
+                    ? `Export ${selectedIssueIds.length} selected issue(s) to Excel (.xlsx)`
+                    : "Export this project's filtered issues to Excel (.xlsx)"
+                }
+              >
+                {isExportingIssues ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                )}
+                <span className="hidden sm:inline">
+                  {isExportingIssues
+                    ? 'Exporting...'
+                    : selectedIssueIds.length > 0
+                      ? `Export Selected (${selectedIssueIds.length})`
+                      : 'Export Issues'}
+                </span>
+                <span className="sm:hidden">
+                  {isExportingIssues
+                    ? '...'
+                    : selectedIssueIds.length > 0
+                      ? `Export (${selectedIssueIds.length})`
+                      : 'Export'}
+                </span>
+              </button>
               <button
                 id="raise-issue-btn"
                 onClick={() => {
@@ -4151,267 +4257,94 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                     )}
                   </div>
                 ) : (
-                  <div className="space-y-3">
-                    {filteredIssues.map((issue) => {
-                const isClosed = issue.state === 'Closed';
-                const isPendingVerification = issue.state === 'Pending Verification';
-                const isAssignee = issue.assigneeId === currentUser?.id;
-                const isReporter = issue.raisedBy === currentUser?.id;
-                const canAdminOrPM = canManage || issue.ownerId === currentUser?.id;
-                return (
-                  <div
-                    key={issue.id}
-                    id={`issue-card-${issue.id}`}
-                    className="p-4 rounded-2xl bg-surface border border-line space-y-2 shadow-xs"
-                  >
-                    {/* Row 1 (Header): Badges on left, Action buttons on right */}
-                    <div className="flex items-start justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-2 flex-wrap min-w-0">
-                        <SeverityBadge severity={issue.severity} />
-                        <span
-                          className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
-                            isClosed
-                              ? 'bg-success-soft text-success border-success/30'
-                              : isPendingVerification
-                                ? 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30'
-                                : 'bg-accent-soft text-accent border-accent/25'
-                          }`}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between px-1">
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={
+                            filteredIssues.length > 0 &&
+                            filteredIssues.every((i) => selectedIssueIds.includes(i.id))
+                          }
+                          onChange={() => {
+                            const filteredIds = filteredIssues.map((i) => i.id);
+                            const allSelected =
+                              filteredIds.length > 0 &&
+                              filteredIds.every((id) => selectedIssueIds.includes(id));
+                            if (allSelected) {
+                              setSelectedIssueIds((prev) =>
+                                prev.filter((id) => !filteredIds.includes(id))
+                              );
+                            } else {
+                              setSelectedIssueIds((prev) =>
+                                Array.from(new Set([...prev, ...filteredIds]))
+                              );
+                            }
+                          }}
+                          className="h-4 w-4 rounded border-line-strong accent-[#A8245B] cursor-pointer"
+                        />
+                        <span>Select All ({filteredIssues.length})</span>
+                      </label>
+                      {selectedIssueIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedIssueIds([])}
+                          className="text-xs font-semibold text-brand cursor-pointer"
                         >
-                          {isPendingVerification ? 'Awaiting Verification' : issue.state}
-                        </span>
-                        {issue.subProject && (
-                          <span className="text-[11px] font-semibold text-accent bg-accent-soft border border-accent-border px-2.5 py-0.5 rounded-full">
-                            {issue.subProject.name}
-                          </span>
-                        )}
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted bg-surface-subtle border border-line px-2 py-0.5 rounded-full">
-                          {issue.assignee ? (
-                            <>
-                              <img
-                                src={
-                                  issue.assignee.avatarUrl ||
-                                  `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(issue.assignee.name)}`
-                                }
-                                alt={issue.assignee.name}
-                                className="w-3.5 h-3.5 rounded-full"
-                              />
-                              <span>{issue.assignee.name}</span>
-                            </>
-                          ) : (
-                            <span className="text-muted">Unassigned</span>
-                          )}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {(canManage || issue.raisedBy === currentUser?.id || issue.ownerId === currentUser?.id) && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingIssueItem(issue);
-                              setShowNewIssueModal(true);
-                            }}
-                            className="p-2 rounded-full text-muted hover:text-accent hover:bg-surface-subtle active:scale-95 transition-all cursor-pointer min-h-[38px] min-w-[38px] flex items-center justify-center shrink-0"
-                            title="Edit issue"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                        {(() => {
-                          const isBusy = issueActionLoadingId === issue.id;
-                          if (isClosed && (isReporter || canAdminOrPM)) {
-                            return (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setReopenIssueId(issue.id);
-                                  setReopenAssigneeId(issue.assigneeId || '');
-                                  setReopenComment('');
-                                  setShowReopenModal(true);
-                                }}
-                                className="px-3 py-1.5 rounded-full bg-surface-subtle hover:bg-surface-hover border border-line text-xs font-semibold text-ink min-h-[38px] cursor-pointer"
-                              >
-                                Reopen
-                              </button>
-                            );
-                          }
-                          if (isPendingVerification && (isReporter || canAdminOrPM)) {
-                            return (
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => handleVerifyCloseIssue(issue.id)}
-                                  className="px-3 py-1.5 rounded-full bg-success-soft hover:opacity-90 border border-success/30 text-xs font-semibold text-success min-h-[38px] cursor-pointer disabled:opacity-50"
-                                >
-                                  Verify & Close
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => {
-                                    setReopenIssueId(issue.id);
-                                    setReopenAssigneeId(issue.assigneeId || '');
-                                    setReopenComment('');
-                                    setShowReopenModal(true);
-                                  }}
-                                  className="px-3 py-1.5 rounded-full bg-warning-soft hover:opacity-90 border border-warning/30 text-xs font-semibold text-warning min-h-[38px] cursor-pointer disabled:opacity-50"
-                                >
-                                  Not Resolved / Reassign
-                                </button>
-                              </div>
-                            );
-                          }
-                          if (!isClosed && !isPendingVerification) {
-                            return (
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                {(isAssignee || canAdminOrPM) && (
-                                  <button
-                                    type="button"
-                                    disabled={isBusy}
-                                    onClick={() => handleMarkIssueResolved(issue.id)}
-                                    className="px-3 py-1.5 rounded-full bg-brand hover:bg-brand-hover text-[var(--theme-on-brand)] text-xs font-semibold min-h-[38px] cursor-pointer disabled:opacity-50"
-                                  >
-                                    Mark Resolved
-                                  </button>
-                                )}
-                                {((isReporter && (!issue.assigneeId || issue.assigneeId === currentUser?.id)) || canAdminOrPM) && (
-                                  <button
-                                    type="button"
-                                    disabled={isBusy}
-                                    onClick={() => handleCloseIssue(issue.id)}
-                                    className="px-3 py-1.5 rounded-full bg-surface-subtle hover:bg-surface-hover border border-line text-xs font-semibold text-ink min-h-[38px] cursor-pointer disabled:opacity-50"
-                                  >
-                                    Close Issue
-                                  </button>
-                                )}
-                              </div>
-                            );
-                          }
-                          return null;
-                        })()}
-                        {(canManage || issue.raisedBy === currentUser?.id || issue.ownerId === currentUser?.id) && (
-                          <button
-                            onClick={() => handleDeleteIssue(issue.id, issue.title, issue.attachments?.length || 0)}
-                            className="p-2 rounded-full text-[#991B1B] hover:bg-[#FEE2E2] active:scale-95 transition-all cursor-pointer min-h-[38px] min-w-[38px] flex items-center justify-center shrink-0"
-                            title="Delete issue and files from Cloudinary"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
+                          Clear ({selectedIssueIds.length})
+                        </button>
+                      )}
                     </div>
 
-                    {/* Row 2 (Body): Full-width Title & Description */}
-                    <div className="w-full mt-2 text-left space-y-1">
-                      <h4 className="font-bold text-sm text-ink break-words">{issue.title}</h4>
-                      <p className="text-xs text-muted whitespace-pre-wrap break-words">{issue.detail}</p>
-                    </div>
-
-                    {/* Steps to Reproduce */}
-                    {issue.stepsToReproduce && (
-                      <div className="bg-surface-subtle border border-line rounded-xl p-3 text-xs space-y-1">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-muted uppercase text-[10px] tracking-wider">
-                            Steps to Reproduce
-                          </span>
-                          {issue.stepsToReproduce.length > 180 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setExpandedSteps((prev) => ({
-                                  ...prev,
-                                  [issue.id]: !prev[issue.id],
-                                }))
-                              }
-                              className="text-[11px] font-semibold text-accent hover:underline flex items-center gap-1 cursor-pointer"
-                            >
-                              {expandedSteps[issue.id] ? (
-                                <>
-                                  <span>Show less</span>
-                                  <ChevronUp className="w-3 h-3" />
-                                </>
-                              ) : (
-                                <>
-                                  <span>Show all</span>
-                                  <ChevronDown className="w-3 h-3" />
-                                </>
-                              )}
-                            </button>
-                          )}
-                        </div>
-                        <p
-                          className={`font-mono text-[12px] text-ink-secondary whitespace-pre-wrap leading-relaxed ${!expandedSteps[issue.id] && issue.stepsToReproduce.length > 180
-                            ? 'line-clamp-3'
-                            : ''
-                            }`}
-                        >
-                          {issue.stepsToReproduce}
-                        </p>
-                      </div>
-                    )}
-
-                    {/* Proof / Evidence Attachments */}
-                    {issue.attachments && issue.attachments.length > 0 && (
-                      <div className="space-y-1.5 pt-1">
-                        <span className="font-bold text-muted uppercase text-[10px] tracking-wider block">
-                          Proof / Evidence ({issue.attachments.length}):
-                        </span>
-                        <div className="flex flex-wrap gap-2">
-                          {issue.attachments.map((att) => {
-                            const isImg = att.fileType === 'IMAGE' || att.mimeType.startsWith('image/');
-                            return (
-                              <button
-                                key={att.id}
-                                type="button"
-                                onClick={() => setSelectedEvidence({ issueId: issue.id, attachment: att })}
-                                className="group flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-line bg-surface-subtle hover:bg-surface-hover hover:border-accent/60 cursor-pointer transition-all text-xs"
-                                title={`View or download ${att.fileName}`}
-                              >
-                                {isImg ? (
-                                  <img
-                                    src={apiUrl(`/api/issues/${issue.id}/attachments/${att.id}`)}
-                                    alt={att.fileName}
-                                    className="w-7 h-7 rounded-md object-cover border border-line-strong shrink-0"
-                                    onError={(e) => {
-                                      (e.target as HTMLElement).style.display = 'none';
-                                    }}
-                                  />
-                                ) : att.fileName.endsWith('.pdf') ? (
-                                  <FileText className="w-4 h-4 text-red-600 shrink-0" />
-                                ) : att.fileName.endsWith('.xls') || att.fileName.endsWith('.xlsx') ? (
-                                  <FileSpreadsheet className="w-4 h-4 text-emerald-600 shrink-0" />
-                                ) : (
-                                  <Paperclip className="w-4 h-4 text-accent shrink-0" />
-                                )}
-                                <div className="text-left">
-                                  <span className="font-medium text-ink truncate max-w-[130px] block group-hover:text-accent">
-                                    {att.fileName}
-                                  </span>
-                                  <span className="text-[10px] text-muted">
-                                    {(att.fileSize / 1024).toFixed(0)} KB &bull; Preview
-                                  </span>
-                                </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    {issue.reopenComment && (
-                      <div className="text-xs text-muted bg-surface-subtle p-2 rounded-lg">
-                        <strong>Reopen Reason:</strong> {issue.reopenComment}
-                      </div>
-                    )}
-
-                    <div className="flex items-center justify-between text-[11px] text-muted pt-1 border-t border-line">
-                      <span>Raised by: {issue.raiser?.name || 'Team member'}</span>
-                      <span>{new Date(issue.raisedAt).toLocaleDateString()}</span>
-                    </div>
-                  </div>
-                );
-              })}
+                    <IssueTableList
+                      issues={filteredIssues.slice(
+                        (issuePage - 1) * issuePageSize,
+                        issuePage * issuePageSize
+                      )}
+                      showProjectColumn={false}
+                      selectable={true}
+                      selectedIds={selectedIssueIds}
+                      onToggleSelect={toggleSelectProjectIssue}
+                      canManageIssue={(iss) =>
+                        canManage ||
+                        iss.raisedBy === currentUser?.id ||
+                        iss.ownerId === currentUser?.id
+                      }
+                      canMarkResolved={(iss) =>
+                        iss.assigneeId === currentUser?.id ||
+                        canManage ||
+                        iss.ownerId === currentUser?.id
+                      }
+                      canVerifyOrReopen={(iss) =>
+                        iss.raisedBy === currentUser?.id ||
+                        canManage ||
+                        iss.ownerId === currentUser?.id
+                      }
+                      onEditIssue={(iss) => {
+                        setEditingIssueItem(iss);
+                        setShowNewIssueModal(true);
+                      }}
+                      onMarkResolved={(iss) => handleMarkIssueResolved(iss.id)}
+                      onVerifyClose={(iss) => handleVerifyCloseIssue(iss.id)}
+                      onCloseIssue={(iss) => handleCloseIssue(iss.id)}
+                      onReopenIssue={(iss) => {
+                        setReopenIssueId(iss.id);
+                        setReopenAssigneeId(iss.assigneeId || '');
+                        setReopenComment('');
+                        setShowReopenModal(true);
+                      }}
+                      onDeleteIssue={(iss) => setDeleteConfirmIssue(iss)}
+                      pagination={{
+                        currentPage: issuePage,
+                        pageSize: issuePageSize,
+                        totalItems: filteredIssues.length,
+                        onPageChange: setIssuePage,
+                        onPageSizeChange: (size) => {
+                          setIssuePageSize(size);
+                          setIssuePage(1);
+                        },
+                      }}
+                    />
                   </div>
                 )}
               </>
@@ -5575,6 +5508,59 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           fixedProjectId={project.id}
           editingIssue={editingIssueItem}
         />
+      )}
+
+      {/* MODAL: DELETE ISSUE CONFIRMATION */}
+      {deleteConfirmIssue && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+          onClick={() => setDeleteConfirmIssue(null)}
+        >
+          <div
+            className="w-full max-w-md bg-surface rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 shadow-2xl border-t sm:border border-line space-y-4 animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h4 className="font-display text-base font-bold text-ink">Delete Issue Permanently</h4>
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmIssue(null)}
+                className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-surface-subtle cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-muted leading-relaxed">
+              Are you sure you want to permanently delete{' '}
+              <span className="font-semibold text-ink">"{deleteConfirmIssue.title}"</span>
+              {(deleteConfirmIssue.attachments?.length || 0) > 0
+                ? ` and its ${deleteConfirmIssue.attachments?.length} attachment(s)`
+                : ''}
+              ? This will permanently remove the issue and its cloud storage files.
+            </p>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmIssue(null)}
+                disabled={deletingIssueId === deleteConfirmIssue.id}
+                className="px-4 py-2 rounded-lg text-xs font-semibold bg-surface-subtle hover:bg-surface-hover text-ink border border-line cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteIssue}
+                disabled={deletingIssueId === deleteConfirmIssue.id}
+                className="px-4 py-2 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white disabled:opacity-50 cursor-pointer inline-flex items-center gap-1.5"
+              >
+                {deletingIssueId === deleteConfirmIssue.id && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                )}
+                Delete Issue
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* MODAL: REOPEN ISSUE */}

@@ -1,5 +1,16 @@
-import React, { useEffect } from 'react';
-import { X, Download, ExternalLink, FileText, FileSpreadsheet, FileImage, File, Trash2 } from 'lucide-react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import {
+  X,
+  Download,
+  ExternalLink,
+  FileText,
+  FileSpreadsheet,
+  FileImage,
+  File,
+  Trash2,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react';
 import { IssueAttachment } from '../types.ts';
 import { apiUrl } from '../lib/api.ts';
 import { PdfCanvasViewer } from './PdfCanvasViewer.tsx';
@@ -7,33 +18,89 @@ import { PdfCanvasViewer } from './PdfCanvasViewer.tsx';
 interface IssueEvidenceViewerProps {
   issueId: string;
   attachment: IssueAttachment | null;
+  attachments?: IssueAttachment[];
   onClose: () => void;
   onDeleteAttachment?: (issueId: string, attachmentId: string) => Promise<void>;
 }
 
+const isImageAttachment = (att: IssueAttachment): boolean =>
+  att.fileType === 'IMAGE' || att.mimeType.startsWith('image/');
+
 export const IssueEvidenceViewer: React.FC<IssueEvidenceViewerProps> = ({
   issueId,
   attachment,
+  attachments,
   onClose,
   onDeleteAttachment,
 }) => {
+  const imageAttachments = useMemo(() => {
+    if (!attachment) return [];
+    const list = (attachments && attachments.length > 0 ? attachments : [attachment]).filter(
+      isImageAttachment
+    );
+    return list;
+  }, [attachment, attachments]);
+
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    if (!attachment) return;
+    const idx = imageAttachments.findIndex((a) => a.id === attachment.id);
+    setActiveIndex(idx >= 0 ? idx : 0);
+  }, [attachment, imageAttachments]);
+
+  const isViewingImage = Boolean(attachment && isImageAttachment(attachment));
+  const activeAttachment =
+    isViewingImage && imageAttachments.length > 0
+      ? imageAttachments[Math.min(activeIndex, imageAttachments.length - 1)] || attachment
+      : attachment;
+
+  const hasMultipleImages = isViewingImage && imageAttachments.length > 1;
+
+  const handlePrev = useCallback(() => {
+    if (imageAttachments.length <= 1) return;
+    setActiveIndex((prev) => (prev - 1 + imageAttachments.length) % imageAttachments.length);
+  }, [imageAttachments.length]);
+
+  const handleNext = useCallback(() => {
+    if (imageAttachments.length <= 1) return;
+    setActiveIndex((prev) => (prev + 1) % imageAttachments.length);
+  }, [imageAttachments.length]);
+
   useEffect(() => {
     if (!attachment) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      } else if (e.key === 'ArrowLeft' && hasMultipleImages) {
+        e.preventDefault();
+        handlePrev();
+      } else if (e.key === 'ArrowRight' && hasMultipleImages) {
+        e.preventDefault();
+        handleNext();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [attachment]);
+  }, [attachment, hasMultipleImages, handlePrev, handleNext, onClose]);
 
-  if (!attachment) return null;
+  if (!activeAttachment) return null;
 
-  const isImage = attachment.fileType === 'IMAGE' || attachment.mimeType.startsWith('image/');
+  const isImage = isImageAttachment(activeAttachment);
   const isPdf =
-    attachment.mimeType === 'application/pdf' ||
-    attachment.fileName.toLowerCase().endsWith('.pdf');
-  const fileUrl = apiUrl(`/api/issues/${issueId}/attachments/${attachment.id}`);
-  const downloadUrl = apiUrl(`/api/issues/${issueId}/attachments/${attachment.id}?download=true`);
+    activeAttachment.mimeType === 'application/pdf' ||
+    activeAttachment.fileName.toLowerCase().endsWith('.pdf');
+  const fileUrl = apiUrl(`/api/issues/${issueId}/attachments/${activeAttachment.id}`);
+  const downloadUrl = apiUrl(
+    `/api/issues/${issueId}/attachments/${activeAttachment.id}?download=true`
+  );
 
   const formatFileSize = (bytes: number): string => {
     if (bytes < 1024) return `${bytes} B`;
@@ -57,15 +124,25 @@ export const IssueEvidenceViewer: React.FC<IssueEvidenceViewerProps> = ({
               <FileImage className="w-5 h-5 text-accent shrink-0" />
             ) : isPdf ? (
               <FileText className="w-5 h-5 text-red-600 shrink-0" />
-            ) : attachment.fileName.endsWith('.xls') || attachment.fileName.endsWith('.xlsx') ? (
+            ) : activeAttachment.fileName.endsWith('.xls') ||
+              activeAttachment.fileName.endsWith('.xlsx') ? (
               <FileSpreadsheet className="w-5 h-5 text-emerald-600 shrink-0" />
             ) : (
               <File className="w-5 h-5 text-muted shrink-0" />
             )}
             <div className="min-w-0">
-              <h4 className="font-semibold text-sm text-ink truncate">{attachment.fileName}</h4>
+              <div className="flex items-center gap-2 min-w-0">
+                <h4 className="font-semibold text-sm text-ink truncate">
+                  {activeAttachment.fileName}
+                </h4>
+                {hasMultipleImages && (
+                  <span className="shrink-0 px-2 py-0.5 rounded-full bg-surface border border-line text-[11px] font-semibold text-ink tabular-nums">
+                    {activeIndex + 1} / {imageAttachments.length}
+                  </span>
+                )}
+              </div>
               <p className="text-[11px] text-muted truncate">
-                {formatFileSize(attachment.fileSize)} &bull; {attachment.mimeType}
+                {formatFileSize(activeAttachment.fileSize)} &bull; {activeAttachment.mimeType}
               </p>
             </div>
           </div>
@@ -83,7 +160,7 @@ export const IssueEvidenceViewer: React.FC<IssueEvidenceViewerProps> = ({
             </a>
             <a
               href={downloadUrl}
-              download={attachment.fileName}
+              download={activeAttachment.fileName}
               className="crest-btn-primary px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 min-h-[36px] transition-colors"
             >
               <Download className="w-3.5 h-3.5" />
@@ -91,13 +168,20 @@ export const IssueEvidenceViewer: React.FC<IssueEvidenceViewerProps> = ({
             </a>
             {onDeleteAttachment && (
               <button
+                type="button"
                 onClick={async () => {
                   if (
                     window.confirm(
-                      `Are you sure you want to permanently delete "${attachment.fileName}"?\n\nThis will also permanently remove the file from Cloudinary storage.`
+                      `Are you sure you want to permanently delete "${activeAttachment.fileName}"?\n\nThis will also permanently remove the file from Cloudinary storage.`
                     )
                   ) {
-                    await onDeleteAttachment(issueId, attachment.id);
+                    const remainingCount = imageAttachments.length - 1;
+                    await onDeleteAttachment(issueId, activeAttachment.id);
+                    if (isImage && remainingCount > 0) {
+                      setActiveIndex((prev) => Math.min(prev, remainingCount - 1));
+                    } else {
+                      onClose();
+                    }
                   }
                 }}
                 className="px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30 hover:bg-rose-500/25 flex items-center gap-1.5 min-h-[36px] transition-colors cursor-pointer"
@@ -108,6 +192,7 @@ export const IssueEvidenceViewer: React.FC<IssueEvidenceViewerProps> = ({
               </button>
             )}
             <button
+              type="button"
               onClick={onClose}
               className="p-1.5 text-muted hover:text-ink rounded-xl hover:bg-surface-hover min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer transition-colors"
               aria-label="Close"
@@ -118,58 +203,84 @@ export const IssueEvidenceViewer: React.FC<IssueEvidenceViewerProps> = ({
         </div>
 
         {/* Content Viewer */}
-        <div
-          className="flex-1 min-h-0 overflow-y-auto overflow-x-auto overscroll-contain touch-pan-y bg-[#0E0B11]"
-          style={{ WebkitOverflowScrolling: 'touch' }}
-        >
-          {isImage ? (
-            <div className="p-3 sm:p-4">
-              <img
-                src={fileUrl}
-                alt={attachment.fileName}
-                className="max-w-full h-auto block mx-auto rounded-xl shadow-md border border-line"
-              />
-            </div>
-          ) : isPdf ? (
-            <PdfCanvasViewer src={fileUrl} />
-          ) : (
-            <div className="p-8 sm:p-10 mx-auto my-4 rounded-2xl bg-surface border border-line text-center max-w-md shadow-xs space-y-4">
-              <div className="w-16 h-16 rounded-full bg-surface-subtle text-accent mx-auto flex items-center justify-center">
-                {attachment.fileName.endsWith('.xls') || attachment.fileName.endsWith('.xlsx') ? (
-                  <FileSpreadsheet className="w-8 h-8 text-emerald-600" />
-                ) : (
-                  <File className="w-8 h-8 text-muted" />
-                )}
-              </div>
-              <div>
-                <h5 className="font-display font-bold text-base text-ink break-words">{attachment.fileName}</h5>
-                <p className="text-xs text-muted mt-1">
-                  Document attachments can be previewed or opened in your browser or downloaded locally.
-                </p>
-              </div>
+        {isImage ? (
+          <div className="relative flex-1 min-h-0 flex items-center justify-center p-4 bg-[#0E0B11] overflow-hidden">
+            <img
+              src={fileUrl}
+              alt={activeAttachment.fileName}
+              className="max-h-[75vh] max-w-full object-contain rounded-xl shadow-md border border-line select-none"
+            />
 
-              <div className="flex items-center justify-center gap-3 pt-2 flex-wrap">
-                <a
-                  href={fileUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-surface-subtle hover:bg-surface-hover border border-line text-ink flex items-center gap-1.5 min-h-[40px] transition-colors"
+            {hasMultipleImages && (
+              <>
+                <button
+                  type="button"
+                  onClick={handlePrev}
+                  aria-label="Previous image"
+                  className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/65 hover:bg-black/85 text-white border border-white/20 flex items-center justify-center shadow-lg cursor-pointer transition-all"
                 >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Open in New Tab</span>
-                </a>
-                <a
-                  href={downloadUrl}
-                  download={attachment.fileName}
-                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-brand text-white hover:bg-brand-hover flex items-center gap-1.5 min-h-[40px] transition-colors shadow-2xs"
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNext}
+                  aria-label="Next image"
+                  className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/65 hover:bg-black/85 text-white border border-white/20 flex items-center justify-center shadow-lg cursor-pointer transition-all"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Download File</span>
-                </a>
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </>
+            )}
+          </div>
+        ) : (
+          <div
+            className="flex-1 min-h-0 overflow-y-auto overflow-x-auto overscroll-contain touch-pan-y bg-[#0E0B11]"
+            style={{ WebkitOverflowScrolling: 'touch' }}
+          >
+            {isPdf ? (
+              <PdfCanvasViewer src={fileUrl} />
+            ) : (
+              <div className="p-8 sm:p-10 mx-auto my-4 rounded-2xl bg-surface border border-line text-center max-w-md shadow-xs space-y-4">
+                <div className="w-16 h-16 rounded-full bg-surface-subtle text-accent mx-auto flex items-center justify-center">
+                  {activeAttachment.fileName.endsWith('.xls') ||
+                  activeAttachment.fileName.endsWith('.xlsx') ? (
+                    <FileSpreadsheet className="w-8 h-8 text-emerald-600" />
+                  ) : (
+                    <File className="w-8 h-8 text-muted" />
+                  )}
+                </div>
+                <div>
+                  <h5 className="font-display font-bold text-base text-ink break-words">
+                    {activeAttachment.fileName}
+                  </h5>
+                  <p className="text-xs text-muted mt-1">
+                    Document attachments can be previewed or opened in your browser or downloaded locally.
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-center gap-3 pt-2 flex-wrap">
+                  <a
+                    href={fileUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2 rounded-lg text-xs font-semibold bg-surface-subtle hover:bg-surface-hover border border-line text-ink flex items-center gap-1.5 min-h-[40px] transition-colors"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Open in New Tab</span>
+                  </a>
+                  <a
+                    href={downloadUrl}
+                    download={activeAttachment.fileName}
+                    className="crest-btn-primary px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 min-h-[40px] transition-colors shadow-2xs"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download File</span>
+                  </a>
+                </div>
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
