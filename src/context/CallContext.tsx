@@ -87,6 +87,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [callDurationSeconds, setCallDurationSeconds] = useState(0);
   const [callToast, setCallToast] = useState<string | null>(null);
+  const [needsAudioTap, setNeedsAudioTap] = useState(false);
 
   const agoraClientRef = useRef<IAgoraRTCClient | null>(null);
   const localAudioTrackRef = useRef<IMicrophoneAudioTrack | null>(null);
@@ -635,67 +636,211 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [currentUser?.id, mintAndJoinAgora, resetCallState, showCallToast]
   );
 
-  const acceptIncomingCall = useCallback(async () => {
-    if (!currentUser?.id || !incomingCall) return;
-    stopAllCallSounds(true);
-    const targetCall = incomingCall;
-    const socket = getSocket(currentUser.id);
-    if (!socket.connected) {
-      showCallToast('Real-time connection unavailable. Please retry.');
+  const waitForSocketConnection = useCallback((socket: ReturnType<typeof getSocket>, timeoutMs = 4500) => {
+    if (socket.connected) return Promise.resolve(true);
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      const timer = window.setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          socket.off('connect', onConnect);
+          resolve(false);
+        }
+      }, timeoutMs);
+      const onConnect = () => {
+        if (!settled) {
+          settled = true;
+          window.clearTimeout(timer);
+          socket.off('connect', onConnect);
+          resolve(true);
+        }
+      };
+      socket.on('connect', onConnect);
+    });
+  }, []);
+
+  const acceptCallSession = useCallback(
+    async (targetCall: IncomingCallSession, fromColdLaunch = false) => {
+      if (!currentUser?.id) return;
       stopAllCallSounds(true);
-      setIncomingCall(null);
-      setCallStatus('idle');
-      return;
-    }
-
-    setIncomingCall(null);
-    setCallStatus('connecting');
-
-    try {
-      const acceptRes = await new Promise<any>((resolve, reject) => {
-        const timeoutId = window.setTimeout(() => {
-          reject(new Error('Call server did not respond in time.'));
-        }, 8000);
-        socket.emit('call:accept', { callId: targetCall.callId }, (res: any) => {
-          window.clearTimeout(timeoutId);
-          resolve(res);
-        });
-      });
-
-      if (!acceptRes?.ok) {
-        throw new Error(acceptRes?.error || 'Call is no longer available.');
+      setNeedsAudioTap(false);
+      const socket = getSocket(currentUser.id);
+      const connected = await waitForSocketConnection(socket);
+      if (!connected) {
+        showCallToast('Real-time connection unavailable. Please retry.');
+        stopAllCallSounds(true);
+        setIncomingCall(null);
+        setCallStatus('idle');
+        return;
       }
 
-      const session: ActiveCallSession = {
-        callId: targetCall.callId,
-        conversationId: targetCall.conversationId,
-        projectId: targetCall.projectId,
-        type: targetCall.type,
-        targetName:
-          targetCall.type === 'group'
-            ? targetCall.groupName || 'Group Discussion'
-            : targetCall.caller.name,
-        groupName: targetCall.groupName,
-        participants: acceptRes.participants || [],
-      };
-      setActiveCall(session);
+      setIncomingCall(null);
+      setCallStatus('connecting');
 
-      await mintAndJoinAgora(targetCall.conversationId, targetCall.type, targetCall.callId);
-      setCallStatus('connected');
-    } catch (err: any) {
-      socket.emit('call:end', { callId: targetCall.callId });
-      showCallToast(err?.message || 'Failed to join voice call.');
-      await resetCallState();
-    }
-  }, [currentUser?.id, incomingCall, mintAndJoinAgora, resetCallState, showCallToast]);
+      try {
+        const acceptRes = await new Promise<any>((resolve, reject) => {
+          const timeoutId = window.setTimeout(() => {
+            reject(new Error('Call server did not respond in time.'));
+          }, 8000);
+          socket.emit('call:accept', { callId: targetCall.callId }, (res: any) => {
+            window.clearTimeout(timeoutId);
+            resolve(res);
+          });
+        });
+
+        if (!acceptRes?.ok) {
+          throw new Error(acceptRes?.error || 'Call is no longer available.');
+        }
+
+        const resolvedConversationId = acceptRes.conversationId || targetCall.conversationId;
+        const resolvedType: 'direct' | 'group' =
+          acceptRes.type === 'group' ? 'group' : acceptRes.type === 'direct' ? 'direct' : targetCall.type;
+        const resolvedProjectId = acceptRes.projectId || targetCall.projectId;
+        const resolvedGroupName = acceptRes.groupName || targetCall.groupName;
+
+        const session: ActiveCallSession = {
+          callId: targetCall.callId,
+          conversationId: resolvedConversationId,
+          projectId: resolvedProjectId,
+          type: resolvedType,
+          targetName:
+            resolvedType === 'group'
+              ? resolvedGroupName || 'Group Discussion'
+              : targetCall.caller.name,
+          groupName: resolvedGroupName,
+          participants: acceptRes.participants || [],
+        };
+        setActiveCall(session);
+
+        await mintAndJoinAgora(resolvedConversationId, resolvedType, targetCall.callId);
+        setCallStatus('connected');
+      } catch (err: any) {
+        const msg = String(err?.message || '');
+        const isAutoplayOrGestureBlock =
+          fromColdLaunch &&
+          (err?.name === 'NotAllowedError' ||
+            /NotAllowedError|PLAY_NOT_ALLOWED|gesture|autoplay|permission/i.test(msg));
+
+        if (isAutoplayOrGestureBlock) {
+          await cleanupAgoraResources();
+          setActiveCall(null);
+          setNeedsAudioTap(true);
+          setIncomingCall(targetCall);
+          setCallStatus('ringing');
+          return;
+        }
+
+        socket.emit('call:end', { callId: targetCall.callId });
+        showCallToast(msg || 'Failed to join voice call.');
+        await resetCallState();
+      }
+    },
+    [
+      cleanupAgoraResources,
+      currentUser?.id,
+      mintAndJoinAgora,
+      resetCallState,
+      showCallToast,
+      waitForSocketConnection,
+    ]
+  );
+
+  const acceptIncomingCall = useCallback(async () => {
+    if (!incomingCall) return;
+    await acceptCallSession(incomingCall, false);
+  }, [acceptCallSession, incomingCall]);
 
   const declineIncomingCall = useCallback(() => {
     if (!currentUser?.id || !incomingCall) return;
     stopAllCallSounds(true);
+    setNeedsAudioTap(false);
     getSocket(currentUser.id).emit('call:reject', { callId: incomingCall.callId });
     setIncomingCall(null);
     setCallStatus('idle');
   }, [currentUser?.id, incomingCall]);
+
+  // Handle Service Worker PUSH_CALL_ACTION messages & cold-launch ?incomingCallId=...&callAction=...
+  useEffect(() => {
+    if (!currentUser?.id) return;
+
+    const handlePushAction = (payload: {
+      callId: string;
+      action: 'answer' | 'decline';
+      conversationId?: string;
+      callType?: 'direct' | 'group';
+      callerName?: string;
+      groupName?: string;
+    }, fromColdLaunch: boolean) => {
+      if (!payload.callId) return;
+
+      if (payload.action === 'decline') {
+        stopAllCallSounds(true);
+        setNeedsAudioTap(false);
+        setIncomingCall((prev) => (prev?.callId === payload.callId ? null : prev));
+        setCallStatus((prev) => (prev === 'ringing' ? 'idle' : prev));
+        const socket = getSocket(currentUser.id);
+        void waitForSocketConnection(socket).then((connected) => {
+          if (connected) {
+            socket.emit('call:reject', { callId: payload.callId });
+          }
+        });
+        return;
+      }
+
+      if (payload.action === 'answer') {
+        const targetCall: IncomingCallSession = {
+          callId: payload.callId,
+          conversationId: payload.conversationId || '',
+          projectId: '',
+          type: payload.callType === 'group' ? 'group' : 'direct',
+          caller: { id: '', name: payload.callerName || 'Caller' },
+          groupName: payload.groupName,
+        };
+        void acceptCallSession(targetCall, fromColdLaunch);
+      }
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    const incomingCallId = params.get('incomingCallId');
+    const callAction = params.get('callAction');
+    if (incomingCallId) {
+      params.delete('incomingCallId');
+      params.delete('callAction');
+      const remaining = params.toString();
+      const cleanUrl = `${window.location.pathname}${remaining ? `?${remaining}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', cleanUrl);
+
+      if (callAction === 'answer' || callAction === 'decline') {
+        handlePushAction({ callId: incomingCallId, action: callAction }, true);
+      }
+    }
+
+    const onSwMessage = (event: MessageEvent) => {
+      const msg = event.data;
+      if (!msg || msg.type !== 'PUSH_CALL_ACTION') return;
+      if (msg.action !== 'answer' && msg.action !== 'decline') return;
+      handlePushAction(
+        {
+          callId: String(msg.callId || ''),
+          action: msg.action,
+          conversationId: msg.conversationId ? String(msg.conversationId) : '',
+          callType: msg.callType === 'group' ? 'group' : 'direct',
+          callerName: msg.callerName ? String(msg.callerName) : 'Caller',
+          groupName: msg.groupName ? String(msg.groupName) : undefined,
+        },
+        false
+      );
+    };
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', onSwMessage);
+    }
+    return () => {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', onSwMessage);
+      }
+    };
+  }, [acceptCallSession, currentUser?.id, waitForSocketConnection]);
 
   const endCall = useCallback(async () => {
     const wasConnected = callStatusRef.current === 'connected';
@@ -750,6 +895,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       {incomingCall && (
         <IncomingCallModal
           incomingCall={incomingCall}
+          needsAudioTap={needsAudioTap}
           onAccept={acceptIncomingCall}
           onDecline={declineIncomingCall}
         />

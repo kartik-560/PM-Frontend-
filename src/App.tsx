@@ -14,6 +14,7 @@ import { BottomNav } from './components/BottomNav.tsx';
 import type { NavTab } from './components/BottomNav.tsx';
 import { NotificationsModal } from './components/NotificationsModal.tsx';
 import { GlobalReminderPopup } from './components/GlobalReminderPopup.tsx';
+import { InstallPwaBanner } from './components/InstallPwaBanner.tsx';
 import { AuthView } from './views/AuthView.tsx';
 import { AlertsView } from './views/AlertsView.tsx';
 import { ProjectsView } from './views/ProjectsView.tsx';
@@ -617,6 +618,9 @@ function AuthenticatedLayout() {
 
       {/* Global Timed Reminder Alert Popup */}
       <GlobalReminderPopup />
+
+      {/* PWA Install Prompt Banner */}
+      <InstallPwaBanner />
     </div>
   );
 }

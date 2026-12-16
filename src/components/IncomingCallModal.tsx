@@ -5,6 +5,7 @@ import { stopAllCallSounds } from '../utils/callSounds.ts';
 
 interface IncomingCallModalProps {
   incomingCall: IncomingCallSession;
+  needsAudioTap?: boolean;
   onAccept: () => void;
   onDecline: () => void;
 }
@@ -19,6 +20,7 @@ function getInitials(name?: string): string {
 
 export const IncomingCallModal: React.FC<IncomingCallModalProps> = ({
   incomingCall,
+  needsAudioTap = false,
   onAccept,
   onDecline,
 }) => {
@@ -62,6 +64,11 @@ export const IncomingCallModal: React.FC<IncomingCallModalProps> = ({
               Started by {incomingCall.caller.name}
             </p>
           )}
+          {needsAudioTap && (
+            <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400 mt-1">
+              Browser requires one tap to connect microphone &amp; audio.
+            </p>
+          )}
         </div>
 
         <button
@@ -95,7 +102,7 @@ export const IncomingCallModal: React.FC<IncomingCallModalProps> = ({
           className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer transition-colors"
         >
           <Phone className="w-4 h-4" />
-          <span>Accept</span>
+          <span>{needsAudioTap ? 'Tap to Connect Audio' : 'Accept'}</span>
         </button>
       </div>
     </div>

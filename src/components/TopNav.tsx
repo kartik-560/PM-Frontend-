@@ -8,6 +8,7 @@ import {
   Building2,
   Calendar,
   ChevronDown,
+  Download,
   IdCard,
   LogOut,
   Menu,
@@ -23,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { UserManagementModal } from './UserManagementModal.tsx';
+import { usePwaInstall } from '../utils/pwaInstall.ts';
 
 interface TopNavProps {
   onOpenNotifications?: () => void;
@@ -73,6 +75,8 @@ export const TopNav: React.FC<TopNavProps> = ({
 }) => {
   const { currentUser, logout, isLoading, isSuperAdmin, isExecutive, roleRank, company, hasPermission } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { standalone, iosSafari, canPromptInstall, triggerInstall } = usePwaInstall();
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
   const isEmployeeCornerEnabled = Boolean(
     currentUser && !isSuperAdmin && company?.employeeCornerEnabled === true
   );
@@ -175,8 +179,19 @@ export const TopNav: React.FC<TopNavProps> = ({
           </div>
         </div>
 
-        {/* Right: Theme Switcher + Notification Bell (tenant users) + Compact User Menu */}
+        {/* Right: Install App (when available) + Theme Switcher + Notification Bell (tenant users) + Compact User Menu */}
         <div className="flex items-center gap-2 shrink-0">
+          {canPromptInstall && (
+            <button
+              type="button"
+              onClick={() => void triggerInstall()}
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-brand text-[var(--theme-on-brand)] hover:opacity-90 text-xs font-semibold transition-opacity cursor-pointer"
+              title="Install PugArch App"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Install App</span>
+            </button>
+          )}
           <button
             id="top-nav-theme-toggle"
             type="button"
@@ -378,6 +393,39 @@ export const TopNav: React.FC<TopNavProps> = ({
                         <Settings className="w-4 h-4 text-muted" />
                         Settings &amp; Preferences
                       </button>
+                      {!standalone && (
+                        <div className="space-y-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (canPromptInstall) {
+                                setIsMenuOpen(false);
+                                void triggerInstall();
+                              } else {
+                                setShowInstallHelp((prev) => !prev);
+                              }
+                            }}
+                            className="w-full py-2 px-3 rounded-xl bg-surface-subtle hover:bg-surface-hover text-ink text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                          >
+                            <span className="flex items-center gap-2">
+                              <Download className="w-4 h-4 text-brand" />
+                              Install App
+                            </span>
+                            {canPromptInstall && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-brand/15 text-brand">
+                                Ready
+                              </span>
+                            )}
+                          </button>
+                          {showInstallHelp && !canPromptInstall && (
+                            <p className="px-3 py-2 rounded-lg bg-surface-subtle border border-line text-[11px] text-muted leading-relaxed">
+                              {iosSafari
+                                ? 'In Safari, tap Share then "Add to Home Screen".'
+                                : 'In Chrome or Edge, click the Install icon in the address bar, or open Menu (⋮) → Cast, save, and share → Install page as app.'}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </>
                   )}
                 </div>
