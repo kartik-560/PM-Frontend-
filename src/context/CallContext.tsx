@@ -13,7 +13,7 @@ import AgoraRTC, {
   IAgoraRTCRemoteUser,
 } from 'agora-rtc-sdk-ng';
 import { useAuth } from './AuthContext.tsx';
-import { apiFetch } from '../lib/api.ts';
+import { apiFetch, callApiUrl } from '../lib/api.ts';
 import { getSocket } from '../lib/socket.ts';
 import { IncomingCallModal } from '../components/IncomingCallModal.tsx';
 import { ActiveCallBar } from '../components/ActiveCallBar.tsx';
@@ -199,7 +199,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ...(conversationId ? { conversationId } : {}),
         type,
       };
-      const tokenRes = await apiFetch('/api/calls/token', {
+      const tokenRes = await apiFetch(callApiUrl('/api/calls/token'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(tokenBody),
@@ -281,7 +281,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       client.on('token-privilege-will-expire', async () => {
         try {
-          const refreshRes = await apiFetch('/api/calls/token', {
+          const refreshRes = await apiFetch(callApiUrl('/api/calls/token'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

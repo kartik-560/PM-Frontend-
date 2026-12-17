@@ -73,11 +73,43 @@ export class ApiClientError extends Error {
  * @example apiUrl('/api/auth/login') => '/api/auth/login' (if VITE_API_URL not set)
  */
 export function apiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) {
+    return path;
+  }
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   if (!API_BASE_URL) {
     return normalizedPath;
   }
   return `${API_BASE_URL}${normalizedPath}`;
+}
+
+/**
+ * Resolves the base URL for /api/calls/* HTTP requests.
+ * Must point to the same persistent Node.js server that hosts Socket.IO (VITE_CALL_API_URL || VITE_SOCKET_URL)
+ * so /api/calls/directory and /api/calls/token share in-memory activeCalls & busyUsers state.
+ * Falls back to API_BASE_URL (or '' in local dev) when no dedicated call/socket server is configured.
+ */
+export function getCallApiBaseUrl(): string {
+  const rawCallUrl = (
+    ((import.meta as any).env?.VITE_CALL_API_URL ||
+      (import.meta as any).env?.VITE_SOCKET_URL ||
+      '') as string
+  ).trim();
+  const cleanCallUrl = rawCallUrl.replace(/\/api\/?$/, '').replace(/\/$/, '');
+  if (!cleanCallUrl) {
+    return API_BASE_URL;
+  }
+  const isCallLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/i.test(cleanCallUrl);
+  if (!isLocalNetwork && isCallLocalhost) {
+    return API_BASE_URL;
+  }
+  return cleanCallUrl;
+}
+
+export function callApiUrl(path: string): string {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const base = getCallApiBaseUrl();
+  return base ? `${base}${normalizedPath}` : normalizedPath;
 }
 
 // In-memory + sessionStorage signed JWT session token (for cross-origin Bearer & Socket.IO auth)

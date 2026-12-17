@@ -11,7 +11,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { apiFetch } from '../lib/api.ts';
+import { apiFetch, callApiUrl } from '../lib/api.ts';
 import { useCall } from '../context/CallContext.tsx';
 import type { CallDirectoryMember } from '../components/AddCallMemberModal.tsx';
 
@@ -47,7 +47,7 @@ export const CallsView: React.FC = () => {
     }
     setError(null);
     try {
-      const res = await apiFetch('/api/calls/directory');
+      const res = await apiFetch(callApiUrl('/api/calls/directory'));
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || 'Failed to load company call directory');

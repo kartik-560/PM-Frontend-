@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, Search, UserPlus, X } from 'lucide-react';
-import { apiFetch } from '../lib/api.ts';
+import { apiFetch, callApiUrl } from '../lib/api.ts';
 
 export interface CallDirectoryMember {
   id: string;
@@ -45,7 +45,7 @@ export const AddCallMemberModal: React.FC<AddCallMemberModalProps> = ({
     setError(null);
     let cancelled = false;
     setLoading(true);
-    apiFetch('/api/calls/directory')
+    apiFetch(callApiUrl('/api/calls/directory'))
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Failed to load company members');
