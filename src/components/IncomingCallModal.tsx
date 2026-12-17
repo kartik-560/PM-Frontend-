@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Phone, PhoneOff, Users, VolumeX } from 'lucide-react';
 import type { IncomingCallSession } from '../context/CallContext.tsx';
 import { stopAllCallSounds } from '../utils/callSounds.ts';
@@ -36,11 +37,11 @@ export const IncomingCallModal: React.FC<IncomingCallModalProps> = ({
     setIsSilenced(true);
   };
 
-  return (
+  const modalContent = (
     <div
       role="dialog"
       aria-label="Incoming voice call"
-      className="fixed top-4 right-4 left-4 sm:left-auto sm:w-88 z-[75] bg-surface border border-line rounded-2xl shadow-2xl p-4 space-y-4 animate-in fade-in slide-in-from-top-3 duration-200"
+      className="fixed top-4 right-4 left-4 sm:left-auto sm:w-88 z-[9999] bg-surface border border-line rounded-2xl shadow-2xl p-4 space-y-4 animate-in fade-in slide-in-from-top-3 duration-200"
     >
       <div className="flex items-start gap-3">
         <div className="relative shrink-0">
@@ -107,4 +108,7 @@ export const IncomingCallModal: React.FC<IncomingCallModalProps> = ({
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') return modalContent;
+  return createPortal(modalContent, document.body);
 };

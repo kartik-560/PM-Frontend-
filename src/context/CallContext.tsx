@@ -24,6 +24,10 @@ import {
   playCallEndTone,
   stopAllCallSounds,
 } from '../utils/callSounds.ts';
+import {
+  consumePendingIncomingCall,
+  type PendingCallAction,
+} from '../utils/pendingIncomingCall.ts';
 
 export type CallStatus = 'idle' | 'calling' | 'ringing' | 'connecting' | 'connected';
 
@@ -759,18 +763,22 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCallStatus('idle');
   }, [currentUser?.id, incomingCall]);
 
-  // Handle Service Worker PUSH_CALL_ACTION messages & cold-launch ?incomingCallId=...&callAction=...
+  // Handle Service Worker PUSH_CALL_ACTION messages & cold-launch pending incoming calls
   useEffect(() => {
     if (!currentUser?.id) return;
 
-    const handlePushAction = (payload: {
-      callId: string;
-      action: 'answer' | 'decline';
-      conversationId?: string;
-      callType?: 'direct' | 'group';
-      callerName?: string;
-      groupName?: string;
-    }, fromColdLaunch: boolean) => {
+    const handlePushAction = (
+      payload: {
+        callId: string;
+        action: PendingCallAction;
+        conversationId?: string;
+        projectId?: string;
+        callType?: 'direct' | 'group';
+        callerName?: string;
+        groupName?: string;
+      },
+      fromColdLaunch: boolean
+    ) => {
       if (!payload.callId) return;
 
       if (payload.action === 'decline') {
@@ -787,43 +795,66 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
+      const targetCall: IncomingCallSession = {
+        callId: payload.callId,
+        conversationId: payload.conversationId || '',
+        projectId: payload.projectId || '',
+        type: payload.callType === 'group' ? 'group' : 'direct',
+        caller: { id: '', name: payload.callerName || 'Caller' },
+        groupName: payload.groupName,
+      };
+
+      if (payload.action === 'open') {
+        setNeedsAudioTap(false);
+        setIncomingCall(targetCall);
+        setCallStatus('ringing');
+        startIncomingRingtone(targetCall.callId);
+
+        const socket = getSocket(currentUser.id);
+        void waitForSocketConnection(socket).then((connected) => {
+          if (!connected) return;
+          socket.emit('call:check', { callId: targetCall.callId }, (res: any) => {
+            if (res?.active && res?.call) {
+              setIncomingCall({
+                callId: res.call.callId,
+                conversationId: res.call.conversationId || targetCall.conversationId,
+                projectId: res.call.projectId || targetCall.projectId,
+                type: res.call.type === 'group' ? 'group' : 'direct',
+                caller: res.call.caller || targetCall.caller,
+                groupName: res.call.groupName || targetCall.groupName,
+              });
+              setCallStatus('ringing');
+            } else {
+              stopAllCallSounds(false);
+              setIncomingCall((prev) => (prev?.callId === targetCall.callId ? null : prev));
+              setCallStatus((prev) => (prev === 'ringing' ? 'idle' : prev));
+              showCallToast('This call has ended or was missed.');
+            }
+          });
+        });
+        return;
+      }
+
       if (payload.action === 'answer') {
-        const targetCall: IncomingCallSession = {
-          callId: payload.callId,
-          conversationId: payload.conversationId || '',
-          projectId: '',
-          type: payload.callType === 'group' ? 'group' : 'direct',
-          caller: { id: '', name: payload.callerName || 'Caller' },
-          groupName: payload.groupName,
-        };
         void acceptCallSession(targetCall, fromColdLaunch);
       }
     };
 
-    const params = new URLSearchParams(window.location.search);
-    const incomingCallId = params.get('incomingCallId');
-    const callAction = params.get('callAction');
-    if (incomingCallId) {
-      params.delete('incomingCallId');
-      params.delete('callAction');
-      const remaining = params.toString();
-      const cleanUrl = `${window.location.pathname}${remaining ? `?${remaining}` : ''}${window.location.hash}`;
-      window.history.replaceState({}, '', cleanUrl);
-
-      if (callAction === 'answer' || callAction === 'decline') {
-        handlePushAction({ callId: incomingCallId, action: callAction }, true);
-      }
+    const pending = consumePendingIncomingCall();
+    if (pending) {
+      handlePushAction(pending, true);
     }
 
     const onSwMessage = (event: MessageEvent) => {
       const msg = event.data;
       if (!msg || msg.type !== 'PUSH_CALL_ACTION') return;
-      if (msg.action !== 'answer' && msg.action !== 'decline') return;
+      if (msg.action !== 'open' && msg.action !== 'answer' && msg.action !== 'decline') return;
       handlePushAction(
         {
           callId: String(msg.callId || ''),
           action: msg.action,
           conversationId: msg.conversationId ? String(msg.conversationId) : '',
+          projectId: msg.projectId ? String(msg.projectId) : '',
           callType: msg.callType === 'group' ? 'group' : 'direct',
           callerName: msg.callerName ? String(msg.callerName) : 'Caller',
           groupName: msg.groupName ? String(msg.groupName) : undefined,
@@ -840,7 +871,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         navigator.serviceWorker.removeEventListener('message', onSwMessage);
       }
     };
-  }, [acceptCallSession, currentUser?.id, waitForSocketConnection]);
+  }, [acceptCallSession, currentUser?.id, showCallToast, waitForSocketConnection]);
 
   const endCall = useCallback(async () => {
     const wasConnected = callStatusRef.current === 'connected';
