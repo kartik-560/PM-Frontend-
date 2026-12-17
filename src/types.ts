@@ -493,6 +493,7 @@ export interface DocumentItem {
   projectId: string;
   title: string;
   description: string | null;
+  folder?: string | null;
   fileType: string;
   currentVersion: number;
   uploadedBy: string;
