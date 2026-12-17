@@ -17,6 +17,7 @@ import { apiFetch } from '../lib/api.ts';
 import { getSocket } from '../lib/socket.ts';
 import { IncomingCallModal } from '../components/IncomingCallModal.tsx';
 import { ActiveCallBar } from '../components/ActiveCallBar.tsx';
+import { AddCallMemberModal } from '../components/AddCallMemberModal.tsx';
 import {
   initCallAudioUnlock,
   startIncomingRingtone,
@@ -37,6 +38,20 @@ export interface CallParticipant {
   uid: number;
 }
 
+export interface RingingInvitee {
+  id: string;
+  name: string;
+}
+
+export interface RecentCallEntry {
+  id: string;
+  targetUserIds: string[];
+  label: string;
+  type: 'direct' | 'group';
+  direction: 'outgoing' | 'incoming';
+  timestamp: number;
+}
+
 export interface ActiveCallSession {
   callId: string;
   conversationId: string;
@@ -45,6 +60,7 @@ export interface ActiveCallSession {
   targetName: string;
   groupName?: string;
   participants: CallParticipant[];
+  ringing?: RingingInvitee[];
 }
 
 export interface IncomingCallSession {
@@ -54,6 +70,7 @@ export interface IncomingCallSession {
   type: 'direct' | 'group';
   caller: { id: string; name: string };
   groupName?: string;
+  addedBy?: string;
 }
 
 interface StartCallInput {
@@ -70,7 +87,10 @@ interface CallContextValue {
   isMuted: boolean;
   isSpeaking: boolean;
   callDurationSeconds: number;
+  recentCalls: RecentCallEntry[];
   startCall: (input: StartCallInput) => Promise<void>;
+  startCompanyCall: (targetUserIds: string[], targetName: string, groupName?: string) => Promise<void>;
+  addMemberToCall: (targetUserId: string) => Promise<void>;
   acceptIncomingCall: () => Promise<void>;
   declineIncomingCall: () => void;
   endCall: () => Promise<void>;
@@ -92,10 +112,13 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [callDurationSeconds, setCallDurationSeconds] = useState(0);
   const [callToast, setCallToast] = useState<string | null>(null);
   const [needsAudioTap, setNeedsAudioTap] = useState(false);
+  const [showAddMemberModal, setShowAddMemberModal] = useState(false);
+  const [recentCalls, setRecentCalls] = useState<RecentCallEntry[]>([]);
 
   const agoraClientRef = useRef<IAgoraRTCClient | null>(null);
   const localAudioTrackRef = useRef<IMicrophoneAudioTrack | null>(null);
   const activeCallRef = useRef<ActiveCallSession | null>(null);
+  const incomingCallRef = useRef<IncomingCallSession | null>(null);
   const callStatusRef = useRef<CallStatus>('idle');
   const directAutoEndTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -104,6 +127,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     activeCallRef.current = activeCall;
   }, [activeCall]);
+
+  useEffect(() => {
+    incomingCallRef.current = incomingCall;
+  }, [incomingCall]);
 
   useEffect(() => {
     callStatusRef.current = callStatus;
@@ -159,6 +186,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const resetCallState = useCallback(async () => {
     stopAllCallSounds(true);
     await cleanupAgoraResources();
+    setShowAddMemberModal(false);
     setActiveCall(null);
     setIncomingCall(null);
     setCallStatus('idle');
@@ -166,10 +194,15 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const mintAndJoinAgora = useCallback(
     async (conversationId: string, type: 'direct' | 'group', callId: string) => {
+      const tokenBody = {
+        callId,
+        ...(conversationId ? { conversationId } : {}),
+        type,
+      };
       const tokenRes = await apiFetch('/api/calls/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ conversationId, type }),
+        body: JSON.stringify(tokenBody),
       });
       const tokenData = await tokenRes.json().catch(() => ({}));
       if (!tokenRes.ok) {
@@ -251,7 +284,11 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const refreshRes = await apiFetch('/api/calls/token', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ conversationId, type }),
+            body: JSON.stringify({
+              callId,
+              ...(conversationId ? { conversationId } : {}),
+              type,
+            }),
           });
           if (refreshRes.ok) {
             const refreshed = await refreshRes.json();
@@ -399,6 +436,46 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [callStatus, incomingCall]);
 
+  // Failsafe 52s auto-expire & visibility/reconnect check so stale calls never stay ringing across devices
+  useEffect(() => {
+    if (callStatus !== 'ringing' || !incomingCall?.callId) return;
+
+    const targetCallId = incomingCall.callId;
+    const expireTimer = window.setTimeout(() => {
+      if (incomingCallRef.current?.callId === targetCallId && callStatusRef.current === 'ringing') {
+        stopAllCallSounds(false);
+        setIncomingCall(null);
+        setCallStatus('idle');
+      }
+    }, 52_000);
+
+    const reconcileWithServer = () => {
+      if (
+        document.visibilityState !== 'visible' ||
+        !currentUser?.id ||
+        callStatusRef.current !== 'ringing' ||
+        incomingCallRef.current?.callId !== targetCallId
+      ) {
+        return;
+      }
+      const sock = getSocket(currentUser.id);
+      if (!sock.connected) return;
+      sock.emit('call:check', { callId: targetCallId }, (res: any) => {
+        if (!res?.active && incomingCallRef.current?.callId === targetCallId) {
+          stopAllCallSounds(false);
+          setIncomingCall(null);
+          setCallStatus('idle');
+        }
+      });
+    };
+
+    document.addEventListener('visibilitychange', reconcileWithServer);
+    return () => {
+      window.clearTimeout(expireTimer);
+      document.removeEventListener('visibilitychange', reconcileWithServer);
+    };
+  }, [callStatus, currentUser?.id, incomingCall?.callId]);
+
   // Socket.IO Call Signaling Listeners
   useEffect(() => {
     if (!currentUser?.id) return;
@@ -411,6 +488,19 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIncomingCall(payload);
       setCallStatus('ringing');
       startIncomingRingtone(payload.callId);
+      setRecentCalls((prev) =>
+        [
+          {
+            id: payload.callId,
+            targetUserIds: payload.caller?.id ? [payload.caller.id] : [],
+            label: payload.type === 'group' ? payload.groupName || 'Group Call' : payload.caller.name,
+            type: payload.type,
+            direction: 'incoming' as const,
+            timestamp: Date.now(),
+          },
+          ...prev.filter((item) => item.id !== payload.callId),
+        ].slice(0, 15)
+      );
     };
 
     const onHandled = (payload: { callId: string }) => {
@@ -429,11 +519,16 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const onAccepted = (payload: {
       callId: string;
       participants?: CallParticipant[];
+      ringing?: RingingInvitee[];
     }) => {
       stopAllCallSounds(true);
       setActiveCall((prev) =>
         prev && prev.callId === payload.callId
-          ? { ...prev, participants: payload.participants || prev.participants }
+          ? {
+              ...prev,
+              participants: payload.participants || prev.participants,
+              ringing: payload.ringing ?? prev.ringing,
+            }
           : prev
       );
       setCallStatus('connected');
@@ -498,6 +593,19 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       stopAllCallSounds(false);
     };
 
+    const onSocketConnect = () => {
+      const pendingRing = incomingCallRef.current;
+      if (pendingRing && callStatusRef.current === 'ringing') {
+        socket.emit('call:check', { callId: pendingRing.callId }, (res: any) => {
+          if (!res?.active && incomingCallRef.current?.callId === pendingRing.callId) {
+            stopAllCallSounds(false);
+            setIncomingCall(null);
+            setCallStatus('idle');
+          }
+        });
+      }
+    };
+
     const onSocketConnectError = (err: Error) => {
       if (callStatusRef.current === 'calling' || callStatusRef.current === 'connecting') {
         showCallToast(`Real-time call server unreachable (${err.message || 'connection failed'}).`);
@@ -516,6 +624,30 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       );
     };
 
+    const onParticipantsUpdated = (payload: {
+      callId: string;
+      type?: 'direct' | 'group';
+      participants?: CallParticipant[];
+      ringing?: RingingInvitee[];
+    }) => {
+      setActiveCall((prev) =>
+        prev && prev.callId === payload.callId
+          ? {
+              ...prev,
+              type: payload.type || prev.type,
+              participants: payload.participants || prev.participants,
+              ringing: payload.ringing || [],
+            }
+          : prev
+      );
+    };
+
+    const onAddMemberFailed = (payload: { callId: string; message?: string }) => {
+      if (activeCallRef.current?.callId === payload.callId) {
+        showCallToast(payload.message || 'Could not add teammate to call.');
+      }
+    };
+
     socket.on('call:incoming', onIncoming);
     socket.on('call:handled', onHandled);
     socket.on('call:accepted', onAccepted);
@@ -525,6 +657,9 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     socket.on('call:unavailable', onUnavailable);
     socket.on('call:ended', onEnded);
     socket.on('call:participant:left', onParticipantLeft);
+    socket.on('call:participants-updated', onParticipantsUpdated);
+    socket.on('call:add-member-failed', onAddMemberFailed);
+    socket.on('connect', onSocketConnect);
     socket.on('disconnect', onSocketDisconnect);
     socket.on('connect_error', onSocketConnectError);
 
@@ -538,6 +673,9 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       socket.off('call:unavailable', onUnavailable);
       socket.off('call:ended', onEnded);
       socket.off('call:participant:left', onParticipantLeft);
+      socket.off('call:participants-updated', onParticipantsUpdated);
+      socket.off('call:add-member-failed', onAddMemberFailed);
+      socket.off('connect', onSocketConnect);
       socket.off('disconnect', onSocketDisconnect);
       socket.off('connect_error', onSocketConnectError);
     };
@@ -899,6 +1037,130 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsMuted(nextMuted);
   }, [isMuted]);
 
+  const startCompanyCall = useCallback(
+    async (targetUserIds: string[], targetName: string, groupName?: string) => {
+      if (!currentUser?.id) return;
+      if (callStatusRef.current !== 'idle') {
+        showCallToast('You are already in a call.');
+        return;
+      }
+
+      const socket = getSocket(currentUser.id);
+      if (!socket.connected) {
+        showCallToast('Real-time connection unavailable. Please wait a moment and retry.');
+        return;
+      }
+
+      setCallStatus('calling');
+
+      try {
+        const initiateRes = await new Promise<any>((resolve, reject) => {
+          const timeoutId = window.setTimeout(() => {
+            reject(new Error('Call server did not respond. Please check your real-time connection.'));
+          }, 8000);
+          socket.emit(
+            'call:initiate',
+            { targetUserIds, ...(groupName ? { groupName } : {}) },
+            (res: any) => {
+              window.clearTimeout(timeoutId);
+              resolve(res);
+            }
+          );
+        });
+
+        if (!initiateRes?.ok || !initiateRes?.callId) {
+          throw new Error(initiateRes?.error || 'Could not start call.');
+        }
+
+        const resolvedType: 'direct' | 'group' =
+          initiateRes.type === 'group' ? 'group' : 'direct';
+
+        const session: ActiveCallSession = {
+          callId: initiateRes.callId,
+          conversationId: '',
+          projectId: '',
+          type: resolvedType,
+          targetName: initiateRes.groupName || targetName,
+          groupName: initiateRes.groupName,
+          participants: initiateRes.participants || [],
+          ringing: initiateRes.ringing || [],
+        };
+        setActiveCall(session);
+        setRecentCalls((prev) =>
+          [
+            {
+              id: initiateRes.callId,
+              targetUserIds,
+              label: initiateRes.groupName || targetName,
+              type: resolvedType,
+              direction: 'outgoing' as const,
+              timestamp: Date.now(),
+            },
+            ...prev.filter((item) => item.id !== initiateRes.callId),
+          ].slice(0, 15)
+        );
+        startOutgoingRingback();
+
+        if (Array.isArray(initiateRes.skippedBusyNames) && initiateRes.skippedBusyNames.length > 0) {
+          showCallToast(`Skipped busy: ${initiateRes.skippedBusyNames.join(', ')}`);
+        }
+
+        await mintAndJoinAgora('', resolvedType, initiateRes.callId);
+      } catch (err: any) {
+        const live = activeCallRef.current;
+        if (live?.callId) {
+          socket.emit('call:cancel', { callId: live.callId });
+        }
+        showCallToast(err?.message || 'Failed to start voice call.');
+        await resetCallState();
+      }
+    },
+    [currentUser?.id, mintAndJoinAgora, resetCallState, showCallToast]
+  );
+
+  const addMemberToCall = useCallback(
+    async (targetUserId: string) => {
+      const live = activeCallRef.current;
+      if (!currentUser?.id || !live?.callId) return;
+      const socket = getSocket(currentUser.id);
+      if (!socket.connected) {
+        showCallToast('Real-time connection unavailable.');
+        return;
+      }
+
+      const res = await new Promise<any>((resolve) => {
+        const timer = window.setTimeout(() => resolve({ error: 'Request timed out' }), 8000);
+        socket.emit(
+          'call:add-member',
+          { callId: live.callId, targetUserId },
+          (ack: any) => {
+            window.clearTimeout(timer);
+            resolve(ack);
+          }
+        );
+      });
+
+      if (!res?.ok) {
+        showCallToast(res?.error || 'Could not add teammate.');
+        return;
+      }
+
+      if (res.participants || res.ringing) {
+        setActiveCall((prev) =>
+          prev && prev.callId === live.callId
+            ? {
+                ...prev,
+                type: 'group',
+                participants: res.participants || prev.participants,
+                ringing: res.ringing || prev.ringing,
+              }
+            : prev
+        );
+      }
+    },
+    [currentUser?.id, showCallToast]
+  );
+
   return (
     <CallContext.Provider
       value={{
@@ -908,7 +1170,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isMuted,
         isSpeaking,
         callDurationSeconds,
+        recentCalls,
         startCall,
+        startCompanyCall,
+        addMemberToCall,
         acceptIncomingCall,
         declineIncomingCall,
         endCall,
@@ -941,6 +1206,23 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           durationSeconds={callDurationSeconds}
           onToggleMute={toggleMute}
           onEndCall={endCall}
+          onOpenAddMember={() => setShowAddMemberModal(true)}
+        />
+      )}
+
+      {activeCall && callStatus !== 'idle' && (
+        <AddCallMemberModal
+          isOpen={showAddMemberModal}
+          excludeUserIds={[
+            ...activeCall.participants.map((p) => p.id),
+            ...(activeCall.ringing || []).map((r) => r.id),
+            ...(currentUser?.id ? [currentUser.id] : []),
+          ]}
+          onClose={() => setShowAddMemberModal(false)}
+          onAddMember={async (member) => {
+            await addMemberToCall(member.id);
+            setShowAddMemberModal(false);
+          }}
         />
       )}
     </CallContext.Provider>

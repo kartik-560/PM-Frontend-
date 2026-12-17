@@ -62,7 +62,9 @@ export const IncomingCallModal: React.FC<IncomingCallModalProps> = ({
           </h4>
           {isGroup && (
             <p className="text-xs text-muted truncate">
-              Started by {incomingCall.caller.name}
+              {incomingCall.addedBy
+                ? `Invited by ${incomingCall.addedBy}`
+                : `Started by ${incomingCall.caller.name}`}
             </p>
           )}
           {needsAudioTap && (

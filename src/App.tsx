@@ -24,6 +24,7 @@ import { IssueDetailView } from './views/IssueDetailView.tsx';
 import { GeneralTasksView } from './views/GeneralTasksView.tsx';
 import { WorkloadView } from './views/WorkloadView.tsx';
 import { ChatView } from './views/ChatView.tsx';
+import { CallsView } from './views/CallsView.tsx';
 import { CalendarView } from './views/CalendarView.tsx';
 import { UserManagementView } from './views/UserManagementView.tsx';
 import { UserDetailView } from './views/UserDetailView.tsx';
@@ -44,9 +45,8 @@ const pathToTab: Record<string, NavTab> = {
   '/projects': 'projects',
   '/general-tasks': 'general-tasks',
   '/issues': 'issues',
-  '/workload': 'workload',
   '/chat': 'chat',
-  '/employee-corner': 'employee-corner',
+  '/calls': 'calls',
 };
 
 const tabToPath: Record<NavTab, string> = {
@@ -54,9 +54,8 @@ const tabToPath: Record<NavTab, string> = {
   projects: '/projects',
   'general-tasks': '/general-tasks',
   issues: '/issues',
-  workload: '/workload',
   chat: '/chat',
-  'employee-corner': '/employee-corner',
+  calls: '/calls',
 };
 
 // ─── Loading Screen ──────────────────────────────────────────────────────────
@@ -521,6 +520,7 @@ function AuthenticatedLayout() {
             <Route path="/issues/:issueId" element={<IssueDetailView />} />
             <Route path="/workload" element={<WorkloadView />} />
             <Route path="/chat" element={<ChatView />} />
+            <Route path="/calls" element={<CallsView />} />
             <Route
               path="/calendar"
               element={
@@ -691,6 +691,7 @@ function AppRoutes() {
         <Route path="/issues/:issueId" element={null} />
         <Route path="/workload" element={null} />
         <Route path="/chat" element={null} />
+        <Route path="/calls" element={null} />
         <Route path="/calendar" element={null} />
         <Route path="/profile" element={null} />
         <Route path="/settings" element={null} />

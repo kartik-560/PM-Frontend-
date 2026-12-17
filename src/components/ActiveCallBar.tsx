@@ -1,5 +1,5 @@
 import React from 'react';
-import { Mic, MicOff, PhoneOff, Volume2, Users } from 'lucide-react';
+import { Mic, MicOff, PhoneOff, Volume2, Users, UserPlus } from 'lucide-react';
 import type { ActiveCallSession, CallStatus } from '../context/CallContext.tsx';
 
 interface ActiveCallBarProps {
@@ -10,6 +10,7 @@ interface ActiveCallBarProps {
   durationSeconds: number;
   onToggleMute: () => void;
   onEndCall: () => void;
+  onOpenAddMember: () => void;
 }
 
 function formatCallDuration(totalSeconds: number): string {
@@ -26,6 +27,7 @@ export const ActiveCallBar: React.FC<ActiveCallBarProps> = ({
   durationSeconds,
   onToggleMute,
   onEndCall,
+  onOpenAddMember,
 }) => {
   const statusText =
     callStatus === 'calling'
@@ -34,15 +36,18 @@ export const ActiveCallBar: React.FC<ActiveCallBarProps> = ({
         ? 'Connecting...'
         : formatCallDuration(durationSeconds);
 
-  const participantNames = activeCall.participants.map((p) => p.name).join(', ');
+  const connectedNames = activeCall.participants.map((p) => p.name);
+  const ringingList = activeCall.ringing || [];
+  const totalCount = activeCall.participants.length + ringingList.length;
+  const atMaxCap = totalCount >= 8;
 
   return (
     <div
       role="region"
       aria-label="Active voice call"
-      className="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-80 z-[70] bg-surface border border-line rounded-2xl shadow-2xl p-3.5 space-y-3 animate-in fade-in slide-in-from-bottom-3 duration-200"
+      className="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-96 z-[70] bg-surface border border-line rounded-2xl shadow-2xl p-3.5 space-y-3 animate-in fade-in slide-in-from-bottom-3 duration-200"
     >
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <div
             className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border transition-colors ${
@@ -67,10 +72,7 @@ export const ActiveCallBar: React.FC<ActiveCallBarProps> = ({
                 {statusText}
               </span>
               {activeCall.participants.length > 0 && (
-                <span
-                  className="truncate"
-                  title={participantNames}
-                >
+                <span className="truncate" title={connectedNames.join(', ')}>
                   &bull; {activeCall.participants.length} in call
                 </span>
               )}
@@ -78,6 +80,30 @@ export const ActiveCallBar: React.FC<ActiveCallBarProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Connected & Ringing Participant Chips */}
+      {(activeCall.participants.length > 1 || ringingList.length > 0) && (
+        <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
+          {activeCall.participants.map((p) => (
+            <span
+              key={p.id}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-subtle border border-line text-ink"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              {p.name.split(' ')[0]}
+            </span>
+          ))}
+          {ringingList.map((r) => (
+            <span
+              key={r.id}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-300"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping" />
+              Calling {r.name.split(' ')[0]}...
+            </span>
+          ))}
+        </div>
+      )}
 
       <div className="flex items-center gap-2">
         <button
@@ -91,6 +117,17 @@ export const ActiveCallBar: React.FC<ActiveCallBarProps> = ({
         >
           {isMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
           <span>{isMuted ? 'Unmute' : 'Mute'}</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={atMaxCap}
+          onClick={onOpenAddMember}
+          title={atMaxCap ? 'Max 8 participants reached' : 'Add teammate to this call'}
+          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-line bg-surface-subtle hover:bg-surface-hover text-ink cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+        >
+          <UserPlus className="w-3.5 h-3.5 text-brand" />
+          <span>Add</span>
         </button>
 
         <button

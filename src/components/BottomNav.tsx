@@ -1,8 +1,7 @@
 import React from 'react';
-import { Bell, FolderKanban, ClipboardList, AlertCircle, Users, MessageSquare, IdCard } from 'lucide-react';
-import { useAuth } from '../context/AuthContext.tsx';
+import { Bell, FolderKanban, ClipboardList, AlertCircle, MessageSquare, Phone } from 'lucide-react';
 
-export type NavTab = 'alerts' | 'projects' | 'general-tasks' | 'issues' | 'workload' | 'chat' | 'employee-corner';
+export type NavTab = 'alerts' | 'projects' | 'general-tasks' | 'issues' | 'chat' | 'calls';
 
 interface BottomNavProps {
   activeTab: NavTab;
@@ -17,11 +16,6 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   alertsCount = 0,
   criticalIssuesCount = 0,
 }) => {
-  const { currentUser, isSuperAdmin } = useAuth();
-  const isEmployeeCornerEnabled = Boolean(
-    currentUser && !isSuperAdmin && currentUser.company?.employeeCornerEnabled === true
-  );
-
   const tabs = [
     {
       id: 'alerts' as NavTab,
@@ -48,25 +42,16 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       badgeColor: 'bg-[#C8223A] text-white',
     },
     {
-      id: 'workload' as NavTab,
-      label: 'Workload',
-      icon: Users,
-    },
-    {
       id: 'chat' as NavTab,
       label: 'Chat',
       icon: MessageSquare,
       subBadge: 'P2',
     },
-    ...(isEmployeeCornerEnabled
-      ? [
-          {
-            id: 'employee-corner' as NavTab,
-            label: 'Employee',
-            icon: IdCard,
-          },
-        ]
-      : []),
+    {
+      id: 'calls' as NavTab,
+      label: 'Calls',
+      icon: Phone,
+    },
   ];
 
   return (
