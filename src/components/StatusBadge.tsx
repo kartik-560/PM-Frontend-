@@ -1,11 +1,40 @@
-import React from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { ProjectStatus, TaskPriority, IssueSeverity, RiskSeverity } from '../types.ts';
+
+export interface StatusOverrideInfo {
+  fromStatus: string;
+  toStatus: string;
+  reason: string;
+  userName?: string | null;
+  createdAt: string;
+}
 
 export const StatusBadge: React.FC<{
   status: ProjectStatus | string;
   isOverridden?: boolean;
+  overrideInfo?: StatusOverrideInfo | null;
   size?: 'sm' | 'md';
-}> = ({ status, isOverridden, size = 'md' }) => {
+}> = ({ status, isOverridden, overrideInfo, size = 'md' }) => {
+  const [showPopover, setShowPopover] = useState(false);
+  const wrapperRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (!showPopover) return;
+    const onOutside = (e: MouseEvent) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+        setShowPopover(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowPopover(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [showPopover]);
   let bg = 'bg-[#F3F0E6] text-muted border-line-strong';
   let label = status;
   let dotColor = 'bg-muted';
@@ -26,15 +55,73 @@ export const StatusBadge: React.FC<{
 
   const padding = size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-3 py-1 text-xs font-medium';
 
+  const formatStatusLabel = (s: string) =>
+    s === 'ON_TRACK' ? 'On Track' : s === 'AT_RISK' ? 'At Risk' : s === 'OFF_TRACK' ? 'Off Track' : s;
+
   return (
-    <span
-      id={`status-badge-${status.toLowerCase()}`}
-      className={`inline-flex items-center gap-1.5 rounded-full border ${padding} ${bg} font-medium tracking-wide shadow-xs`}
-    >
-      <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} />
-      <span>{label}</span>
-      {isOverridden && (
-        <span className="text-[10px] opacity-75 font-normal ml-0.5">(Override)</span>
+    <span ref={wrapperRef} className="relative inline-flex items-center">
+      <span
+        id={`status-badge-${status.toLowerCase()}`}
+        className={`inline-flex items-center gap-1.5 rounded-full border ${padding} ${bg} font-medium tracking-wide shadow-xs`}
+      >
+        <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} />
+        <span>{label}</span>
+        {isOverridden && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowPopover((prev) => !prev);
+            }}
+            title={
+              overrideInfo
+                ? `${formatStatusLabel(overrideInfo.fromStatus)} → ${formatStatusLabel(overrideInfo.toStatus)}: ${overrideInfo.reason}`
+                : 'Manual status override active'
+            }
+            className="text-[10px] opacity-85 hover:opacity-100 underline decoration-dotted font-semibold ml-0.5 cursor-pointer"
+          >
+            (Override)
+          </button>
+        )}
+      </span>
+
+      {isOverridden && showPopover && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="absolute left-0 top-full mt-1.5 z-50 w-72 rounded-xl bg-surface border border-line shadow-xl p-3 text-left space-y-1.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
+              Status Override
+            </span>
+            {overrideInfo?.createdAt && (
+              <span className="text-[10px] text-muted tabular-nums">
+                {new Date(overrideInfo.createdAt).toLocaleDateString('en-US', {
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric',
+                })}
+              </span>
+            )}
+          </div>
+          {overrideInfo ? (
+            <>
+              <div className="text-xs font-semibold text-ink">
+                {formatStatusLabel(overrideInfo.fromStatus)} &rarr; {formatStatusLabel(overrideInfo.toStatus)}
+              </div>
+              <p className="text-xs text-muted leading-relaxed break-words">
+                &ldquo;{overrideInfo.reason}&rdquo;
+              </p>
+              {overrideInfo.userName && (
+                <div className="text-[11px] text-muted pt-1 border-t border-line">
+                  By: <span className="font-semibold text-ink">{overrideInfo.userName}</span>
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="text-xs text-muted">Manual status override is currently active.</p>
+          )}
+        </div>
       )}
     </span>
   );

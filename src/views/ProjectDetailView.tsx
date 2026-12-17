@@ -64,7 +64,10 @@ import {
   Loader2,
   Layers,
   MessageSquare,
+  MoreHorizontal,
+  Camera,
 } from 'lucide-react';
+import { isExecutiveViewer } from '../utils/roleHelpers.ts';
 
 interface ProjectDetailViewProps {
   projectId: string;
@@ -374,24 +377,52 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     isPrivate: false,
     error: null,
   });
+  const executiveView = isExecutiveViewer(currentUser);
+  const hasUserChangedTaskFilterRef = useRef(false);
   const [taskSearch, setTaskSearch] = useState('');
-  const [taskAssigneeScope, setTaskAssigneeScope] = useState<'SELF' | 'OTHERS' | 'ALL'>('SELF');
+  const [taskAssigneeScope, setTaskAssigneeScope] = useState<'SELF' | 'OTHERS' | 'ALL'>(() =>
+    isExecutiveViewer(currentUser) ? 'ALL' : 'SELF'
+  );
   const [taskMemberFilter, setTaskMemberFilter] = useState<string>('ALL');
   const [selectedPhaseFilter, setSelectedPhaseFilter] = useState<'ALL' | string>('ALL');
   const [collapsedPhases, setCollapsedPhases] = useState<Record<string, boolean>>({});
-  const [dateFilterPreset, setDateFilterPreset] = useState<TaskDateFilterPreset>('TODAY');
+  const [dateFilterPreset, setDateFilterPreset] = useState<TaskDateFilterPreset>(() =>
+    isExecutiveViewer(currentUser) ? 'ALL' : 'TODAY'
+  );
+  const [showCustomDatePicker, setShowCustomDatePicker] = useState(false);
+  const [showHeaderActionsMenu, setShowHeaderActionsMenu] = useState(false);
+  const [openPhaseMenuId, setOpenPhaseMenuId] = useState<string | null>(null);
+  const [phaseActionConfirm, setPhaseActionConfirm] = useState<{
+    type: 'archive' | 'delete';
+    phaseId: string;
+    phaseName: string;
+    taskCount: number;
+  } | null>(null);
 
   useEffect(() => {
     setSelectedPhaseFilter('ALL');
     setCollapsedPhases({});
+    hasUserChangedTaskFilterRef.current = false;
+    setTaskAssigneeScope(isExecutiveViewer(currentUser) ? 'ALL' : 'SELF');
+    setDateFilterPreset(isExecutiveViewer(currentUser) ? 'ALL' : 'TODAY');
+    setTaskMemberFilter('ALL');
+    setCustomDateFilter('');
+    setShowCustomDatePicker(false);
+    setTaskSearch('');
   }, [projectId]);
+
+  useEffect(() => {
+    if (!currentUser || hasUserChangedTaskFilterRef.current) return;
+    setTaskAssigneeScope(isExecutiveViewer(currentUser) ? 'ALL' : 'SELF');
+    setDateFilterPreset(isExecutiveViewer(currentUser) ? 'ALL' : 'TODAY');
+  }, [currentUser?.id]);
   const [customDateFilter, setCustomDateFilter] = useState<string>('');
   const [showMobileTaskFilters, setShowMobileTaskFilters] = useState(false);
   const [openTaskStateMenuId, setOpenTaskStateMenuId] = useState<string | null>(null);
   const mobileTaskFilterRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!showMobileTaskFilters && !showMobileIssueFilters && !openTaskStateMenuId) return;
+    if (!showMobileTaskFilters && !showMobileIssueFilters && !openTaskStateMenuId && !showHeaderActionsMenu && !openPhaseMenuId) return;
     const handleOutside = (e: MouseEvent) => {
       if (
         showMobileTaskFilters &&
@@ -413,12 +444,26 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       ) {
         setOpenTaskStateMenuId(null);
       }
+      if (
+        showHeaderActionsMenu &&
+        !(e.target as HTMLElement)?.closest?.('[data-header-actions-menu]')
+      ) {
+        setShowHeaderActionsMenu(false);
+      }
+      if (
+        openPhaseMenuId &&
+        !(e.target as HTMLElement)?.closest?.('[data-phase-actions-menu]')
+      ) {
+        setOpenPhaseMenuId(null);
+      }
     };
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setShowMobileTaskFilters(false);
         setShowMobileIssueFilters(false);
         setOpenTaskStateMenuId(null);
+        setShowHeaderActionsMenu(false);
+        setOpenPhaseMenuId(null);
       }
     };
     document.addEventListener('mousedown', handleOutside);
@@ -427,7 +472,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEsc);
     };
-  }, [showMobileTaskFilters, showMobileIssueFilters, openTaskStateMenuId]);
+  }, [showMobileTaskFilters, showMobileIssueFilters, openTaskStateMenuId, showHeaderActionsMenu, openPhaseMenuId]);
 
   const computeInclusiveDays = (startStr: string, endStr: string): number => {
     if (!startStr || !endStr) return 1;
@@ -2153,7 +2198,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 <ArrowLeft className="w-4 h-4" />
               </button>
 
-              <div className="shrink-0 flex items-center gap-2">
+              <div className="shrink-0 relative group">
                 <ProjectLogoBadge
                   name={project.name}
                   logoUrl={project.logoUrl}
@@ -2163,7 +2208,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                   textClass="text-sm"
                 />
                 {canManage && (
-                  <div className="hidden sm:flex flex-col items-start gap-0.5">
+                  <>
                     <input
                       ref={detailLogoInputRef}
                       type="file"
@@ -2175,20 +2220,12 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                       type="button"
                       disabled={logoSaving}
                       onClick={() => detailLogoInputRef.current?.click()}
-                      className="text-[10px] font-medium text-muted hover:text-ink px-1.5 py-0.5 rounded hover:bg-surface-subtle transition-colors cursor-pointer disabled:opacity-50"
+                      title={logoSaving ? 'Saving logo...' : 'Change project logo'}
+                      className="absolute inset-0 rounded-xl bg-black/55 text-white opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity flex items-center justify-center cursor-pointer disabled:opacity-50"
                     >
-                      {logoSaving ? 'Saving...' : 'Logo'}
+                      <Camera className="w-4 h-4" />
                     </button>
-                    {project.logoUrl && !logoSaving && (
-                      <button
-                        type="button"
-                        onClick={handleRemoveDetailLogo}
-                        className="text-[10px] font-medium text-rose-400 hover:bg-rose-500/10 px-1.5 py-0.5 rounded transition-colors cursor-pointer"
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </div>
+                  </>
                 )}
               </div>
 
@@ -2201,6 +2238,17 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                   <StatusBadge
                     status={metrics.status}
                     isOverridden={metrics.isOverridden}
+                    overrideInfo={
+                      project.statusLogs?.[0]
+                        ? {
+                            fromStatus: project.statusLogs[0].fromStatus,
+                            toStatus: project.statusLogs[0].toStatus,
+                            reason: project.statusLogs[0].reason,
+                            userName: project.statusLogs[0].user?.name,
+                            createdAt: project.statusLogs[0].createdAt,
+                          }
+                        : null
+                    }
                     size="sm"
                   />
                 </div>
@@ -2262,6 +2310,17 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                     <StatusBadge
                       status={metrics.status}
                       isOverridden={metrics.isOverridden}
+                      overrideInfo={
+                        project.statusLogs?.[0]
+                          ? {
+                              fromStatus: project.statusLogs[0].fromStatus,
+                              toStatus: project.statusLogs[0].toStatus,
+                              reason: project.statusLogs[0].reason,
+                              userName: project.statusLogs[0].user?.name,
+                              createdAt: project.statusLogs[0].createdAt,
+                            }
+                          : null
+                      }
                       size="sm"
                     />
                   </>
@@ -2269,7 +2328,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               </div>
 
               <div className="grid grid-cols-2 gap-x-3 gap-y-1 sm:flex sm:items-center sm:flex-wrap sm:gap-x-3 text-[11px] sm:text-xs text-muted mt-0.5 tabular-nums">
-                <span className="truncate">{project.sponsor}</span>
+                <span className="truncate">
+                  Sponsor: <strong className="text-ink">{project.sponsor || 'Self'}</strong>
+                </span>
                 <span className="hidden sm:inline">&bull;</span>
                 <span className="truncate">
                   {new Date(project.startDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} –{' '}
@@ -2279,11 +2340,19 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 <span className="truncate">
                   Owner: <strong className="text-ink">{project.owner?.name}</strong>
                 </span>
-                {canAccessBudget && (
+                {canAccessBudget && ((project.plannedBudget || 0) > 0 || (project.spendToDate || 0) > 0) && (
                   <>
                     <span className="hidden sm:inline">&bull;</span>
                     <span className="truncate">
                       Budget: <strong className="text-ink">{formatCurrency(project.spendToDate)}</strong> / {formatCurrency(project.plannedBudget)}
+                    </span>
+                  </>
+                )}
+                {canAccessBudget && (project.plannedBudget || 0) <= 0 && (project.spendToDate || 0) <= 0 && !executiveView && (
+                  <>
+                    <span className="hidden sm:inline">&bull;</span>
+                    <span className="truncate">
+                      Budget: <span className="text-muted">Not set</span>
                     </span>
                   </>
                 )}
@@ -2295,7 +2364,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           </div>
 
           {/* Right Contextual Actions & Compact Progress */}
-          <div className="flex items-center justify-between md:justify-end gap-4 shrink-0 pt-2.5 border-t border-line md:border-t-0 md:pt-0">
+          <div className="flex items-center justify-between md:justify-end gap-3 shrink-0 pt-2.5 border-t border-line md:border-t-0 md:pt-0">
             <div className="w-32 sm:w-40 space-y-1">
               <div className="flex items-center justify-between text-[11px] tabular-nums">
                 <span className="text-muted">Progress</span>
@@ -2313,19 +2382,202 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             </div>
 
             {canManage && (
-              <button
-                id="status-override-button"
-                onClick={() => setShowOverrideModal(true)}
-                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-surface-subtle hover:bg-surface-hover border border-line text-ink flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-                title="Override automatic status with recorded reason"
-              >
-                <Edit2 className="w-3.5 h-3.5 text-accent" />
-                <span>Override Status</span>
-              </button>
+              <div className="relative" data-header-actions-menu>
+                <button
+                  id="project-header-actions-button"
+                  type="button"
+                  onClick={() => setShowHeaderActionsMenu((prev) => !prev)}
+                  className="p-2 rounded-xl bg-surface-subtle hover:bg-surface-hover border border-line text-muted hover:text-ink transition-colors cursor-pointer"
+                  title="Project actions"
+                  aria-label="Project actions"
+                >
+                  <MoreHorizontal className="w-4 h-4" />
+                </button>
+                {showHeaderActionsMenu && (
+                  <div className="absolute right-0 top-full mt-1.5 w-48 rounded-xl bg-surface border border-line shadow-xl py-1.5 z-50">
+                    <button
+                      id="status-override-button"
+                      type="button"
+                      onClick={() => {
+                        setShowHeaderActionsMenu(false);
+                        setShowOverrideModal(true);
+                      }}
+                      className="w-full text-left px-3 py-2 text-xs font-medium text-ink hover:bg-surface-hover flex items-center gap-2 cursor-pointer"
+                    >
+                      <Edit2 className="w-3.5 h-3.5 text-accent" />
+                      <span>Override Status</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={logoSaving}
+                      onClick={() => {
+                        setShowHeaderActionsMenu(false);
+                        detailLogoInputRef.current?.click();
+                      }}
+                      className="w-full text-left px-3 py-2 text-xs font-medium text-ink hover:bg-surface-hover flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <Camera className="w-3.5 h-3.5 text-muted" />
+                      <span>{project.logoUrl ? 'Change Logo' : 'Upload Logo'}</span>
+                    </button>
+                    {project.logoUrl && (
+                      <button
+                        type="button"
+                        disabled={logoSaving}
+                        onClick={() => {
+                          setShowHeaderActionsMenu(false);
+                          void handleRemoveDetailLogo();
+                        }}
+                        className="w-full text-left px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Remove Logo</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </div>
       </div>
+
+      {/* Compact 4-Card Executive KPI Strip */}
+      {(() => {
+        const allProjectTasks = project.phases.flatMap((ph) => ph.tasks);
+        const todayStr = getLocalTodayString();
+        const doneCount = metrics.summary?.done ?? allProjectTasks.filter((t) => t.state === 'Completed').length;
+        const activeCount = metrics.summary?.active ?? (allProjectTasks.length - doneCount);
+        const overdueTasksCount =
+          metrics.summary?.overdue ??
+          allProjectTasks.filter((t) => {
+            if (t.state === 'Completed') return false;
+            const end = toLocalDayString((t as any).endDate ?? t.plannedEnd);
+            return Boolean(end && end < todayStr);
+          }).length;
+        const riskFlaggedCount =
+          metrics.summary?.riskFlagged ??
+          allProjectTasks.filter((t) => Boolean((t as any).hasRiskFlag) && t.state !== 'Completed').length;
+        const openIssuesCount = metrics.summary?.openIssues ?? project.issues.filter((i) => i.state !== 'Closed').length;
+        const criticalIssuesCount =
+          metrics.summary?.criticalIssues ??
+          project.issues.filter((i) => (i.severity === 'Critical' || i.severity === 'Major') && i.state !== 'Closed').length;
+        const openRisksCount = metrics.summary?.openRisks ?? project.risks.filter((r) => !r.closedAt).length;
+        const overdueMilestonesCount =
+          metrics.summary?.overdueMilestones ??
+          project.milestones.filter((m) => {
+            if (m.actualDate) return false;
+            const fc = toLocalDayString(m.forecastDate);
+            return Boolean(fc && fc < todayStr);
+          }).length;
+        const pendingApprovalsCount = metrics.summary?.pendingApprovals ?? 0;
+
+        const endDay = toLocalDayString(project.endDate);
+        let daysDelta = 0;
+        if (endDay) {
+          const [ey, em, ed] = endDay.split('-').map(Number);
+          const [ty, tm, td] = todayStr.split('-').map(Number);
+          const eUtc = Date.UTC(ey, (em || 1) - 1, ed || 1);
+          const tUtc = Date.UTC(ty, (tm || 1) - 1, td || 1);
+          daysDelta = Math.round((eUtc - tUtc) / 86400000);
+        }
+
+        const hasBudget = canAccessBudget && (project.plannedBudget || 0) > 0;
+        const budgetPct = hasBudget ? Math.round(((project.spendToDate || 0) / project.plannedBudget) * 100) : 0;
+
+        return (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {/* 1. Progress & Task Split */}
+            <div className="crest-surface rounded-xl p-3.5 space-y-1">
+              <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted">
+                <span>Progress</span>
+                <CheckCircle2 className="w-3.5 h-3.5 text-brand" />
+              </div>
+              <div className="text-xl font-bold text-ink tabular-nums">{metrics.progress}%</div>
+              <div className="text-[11px] text-muted tabular-nums">
+                {doneCount} Done &middot; {activeCount} Active
+                {overdueTasksCount > 0 && (
+                  <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                    {' '}&middot; {overdueTasksCount} Overdue
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* 2. Schedule Health */}
+            <div className="crest-surface rounded-xl p-3.5 space-y-1">
+              <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted">
+                <span>Schedule Health</span>
+                <Clock className={`w-3.5 h-3.5 ${daysDelta < 0 || overdueTasksCount > 0 ? 'text-amber-500' : 'text-emerald-500'}`} />
+              </div>
+              <div className="flex items-baseline gap-2">
+                <span className={`text-xl font-bold tabular-nums ${daysDelta < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-ink'}`}>
+                  {daysDelta < 0 ? `${Math.abs(daysDelta)}d overdue` : `${daysDelta}d left`}
+                </span>
+              </div>
+              <div className="text-[11px] text-muted tabular-nums">
+                {overdueTasksCount} overdue {overdueTasksCount === 1 ? 'task' : 'tasks'} &middot; {overdueMilestonesCount} overdue {overdueMilestonesCount === 1 ? 'milestone' : 'milestones'}
+              </div>
+            </div>
+
+            {/* 3. Issues & Risks */}
+            <button
+              type="button"
+              onClick={() => setActiveTab('issues')}
+              className="crest-surface rounded-xl p-3.5 space-y-1 text-left hover:border-brand/40 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted">
+                <span>Issues &amp; Risks</span>
+                <AlertTriangle className={`w-3.5 h-3.5 ${criticalIssuesCount > 0 ? 'text-rose-500' : 'text-amber-500'}`} />
+              </div>
+              <div className="text-xl font-bold text-ink tabular-nums">
+                {openIssuesCount} Open Issues
+              </div>
+              <div className="text-[11px] text-muted tabular-nums">
+                {criticalIssuesCount > 0 && (
+                  <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                    {criticalIssuesCount} Critical/High &middot;{' '}
+                  </span>
+                )}
+                {openRisksCount} Open {openRisksCount === 1 ? 'Risk' : 'Risks'}
+              </div>
+            </button>
+
+            {/* 4. Budget or Risk-Flagged & Approvals */}
+            {hasBudget ? (
+              <button
+                type="button"
+                onClick={() => setActiveTab('budget')}
+                className="crest-surface rounded-xl p-3.5 space-y-1 text-left hover:border-brand/40 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  <span>Budget Utilized</span>
+                  <DollarSign className={`w-3.5 h-3.5 ${budgetPct > 100 ? 'text-rose-500' : 'text-brand'}`} />
+                </div>
+                <div className={`text-xl font-bold tabular-nums ${budgetPct > 100 ? 'text-rose-600 dark:text-rose-400' : 'text-ink'}`}>
+                  {budgetPct}%
+                </div>
+                <div className="text-[11px] text-muted tabular-nums truncate">
+                  {formatCurrency(project.spendToDate)} / {formatCurrency(project.plannedBudget)}
+                  {budgetPct > 100 ? ' (Over budget)' : ''}
+                </div>
+              </button>
+            ) : (
+              <div className="crest-surface rounded-xl p-3.5 space-y-1">
+                <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  <span>Flagged &amp; Approvals</span>
+                  <Flag className={`w-3.5 h-3.5 ${riskFlaggedCount > 0 ? 'text-amber-500' : 'text-muted'}`} />
+                </div>
+                <div className="text-xl font-bold text-ink tabular-nums">
+                  {riskFlaggedCount} Risk-Flagged
+                </div>
+                <div className="text-[11px] text-muted tabular-nums">
+                  {pendingApprovalsCount} Pending {pendingApprovalsCount === 1 ? 'Approval' : 'Approvals'}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Mobile Tab Strip (lg:hidden) */}
       <div className="lg:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
@@ -2482,119 +2734,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             )}
           </div>
 
-          {/* Phase-Wise Filter Pills Bar */}
-          {project.phases.length > 0 && (() => {
-            const isActiveTask = (t: { state?: string }) =>
-              t.state !== 'Completed';
-            const totalActiveAcrossPhases = project.phases.reduce(
-              (sum, ph) => sum + ph.tasks.filter(isActiveTask).length,
-              0
-            );
-            const activePhasesList = project.phases.filter((ph) => !ph.isArchived);
-            const firstActiveWithTasksId =
-              activePhasesList.find((ph) => ph.tasks.some(isActiveTask))?.id ||
-              activePhasesList[0]?.id;
-
-            const isPhaseExpandedByDefault = (ph: (typeof project.phases)[number]) => {
-              if (ph.isArchived) return false;
-              if (activePhasesList.length >= 4) {
-                return ph.id === firstActiveWithTasksId;
-              }
-              return true;
-            };
-
-            const areAllExpanded = project.phases.every((ph) =>
-              ph.id in collapsedPhases ? !collapsedPhases[ph.id] : isPhaseExpandedByDefault(ph)
-            );
-
-            return (
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPhaseFilter('ALL')}
-                    className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer transition-colors ${
-                      selectedPhaseFilter === 'ALL'
-                        ? 'bg-brand text-[var(--theme-on-brand)] border-brand shadow-xs'
-                        : 'bg-surface border-line text-ink hover:bg-surface-hover'
-                    }`}
-                  >
-                    <span>All Phases</span>
-                    <span
-                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
-                        selectedPhaseFilter === 'ALL'
-                          ? 'bg-white/20 text-[var(--theme-on-brand)]'
-                          : 'bg-surface-subtle text-muted border border-line'
-                      }`}
-                    >
-                      {totalActiveAcrossPhases} active
-                    </span>
-                  </button>
-
-                  {project.phases.map((ph) => {
-                    const phActiveCount = ph.tasks.filter(isActiveTask).length;
-                    const isSelected = selectedPhaseFilter === ph.id;
-                    return (
-                      <button
-                        key={ph.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedPhaseFilter(ph.id);
-                          setCollapsedPhases((prev) => ({ ...prev, [ph.id]: false }));
-                        }}
-                        className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer transition-colors ${
-                          isSelected
-                            ? 'bg-brand text-[var(--theme-on-brand)] border-brand shadow-xs'
-                            : 'bg-surface border-line text-ink hover:bg-surface-hover'
-                        }`}
-                      >
-                        <span className="truncate max-w-[180px]">
-                          Phase {ph.order}: {ph.name}
-                        </span>
-                        <span
-                          className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
-                            isSelected
-                              ? 'bg-white/20 text-[var(--theme-on-brand)]'
-                              : 'bg-surface-subtle text-muted border border-line'
-                          }`}
-                        >
-                          {phActiveCount} active
-                        </span>
-                        {ph.isArchived && (
-                          <span
-                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-medium ${
-                              isSelected
-                                ? 'bg-white/15 text-[var(--theme-on-brand)]'
-                                : 'bg-surface-subtle text-muted border border-line'
-                            }`}
-                          >
-                            Archived
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {selectedPhaseFilter === 'ALL' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const nextCollapsed: Record<string, boolean> = {};
-                      project.phases.forEach((ph) => {
-                        nextCollapsed[ph.id] = areAllExpanded;
-                      });
-                      setCollapsedPhases(nextCollapsed);
-                    }}
-                    className="shrink-0 px-2.5 py-1.5 rounded-lg bg-surface-subtle hover:bg-surface-hover border border-line text-[11px] font-semibold text-ink cursor-pointer transition-colors"
-                  >
-                    {areAllExpanded ? 'Collapse All' : 'Expand All'}
-                  </button>
-                )}
-              </div>
-            );
-          })()}
-
           {project.phases.length === 0 && (
             <div className="p-8 rounded-2xl bg-surface border border-line text-center space-y-2">
               <p className="text-xs text-muted">No phases have been created for this project yet.</p>
@@ -2630,333 +2769,220 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             const sortedMemberOptions = Array.from(memberMap.values()).sort((a, b) =>
               a.name.localeCompare(b.name)
             );
-            const taskMemberDropdownOptions = [
-              { value: 'ALL', label: 'All Members' },
-              { value: 'ME', label: `Assigned to Me (${myTaskCount})` },
+
+            const combinedAssigneeValue =
+              taskMemberFilter !== 'ALL'
+                ? taskMemberFilter === 'ME'
+                  ? 'SELF'
+                  : taskMemberFilter
+                : taskAssigneeScope;
+
+            const handleCombinedAssigneeChange = (val: string) => {
+              hasUserChangedTaskFilterRef.current = true;
+              if (val === 'ALL' || val === 'SELF' || val === 'OTHERS') {
+                setTaskAssigneeScope(val);
+                setTaskMemberFilter('ALL');
+              } else {
+                setTaskAssigneeScope('ALL');
+                setTaskMemberFilter(val);
+              }
+            };
+
+            const assigneeOptions = [
+              { value: 'ALL', label: 'All Assignees' },
+              { value: 'SELF', label: `My Tasks (${myTaskCount})` },
+              { value: 'OTHERS', label: 'Others' },
               { value: 'UNASSIGNED', label: `Unassigned (${unassignedTaskCount})` },
               ...sortedMemberOptions.map((m) => ({
                 value: m.id,
                 label: `${m.name} (${memberTaskCounts.get(m.id) || 0})`,
               })),
             ];
-            const selectedMemberLabel =
-              taskMemberFilter === 'ME'
-                ? 'Assigned to Me'
-                : taskMemberFilter === 'UNASSIGNED'
-                  ? 'Unassigned'
-                  : memberMap.get(taskMemberFilter)?.name || 'Selected Member';
 
-            const activeTaskFilterCount =
-              (taskAssigneeScope !== 'ALL' ? 1 : 0) +
-              (taskMemberFilter !== 'ALL' ? 1 : 0) +
-              (dateFilterPreset !== 'ALL' || Boolean(customDateFilter) ? 1 : 0) +
-              (taskSearch.trim() ? 1 : 0);
+            const scheduleValue = showCustomDatePicker || customDateFilter ? 'CUSTOM' : dateFilterPreset;
+            const handleScheduleChange = (val: string) => {
+              hasUserChangedTaskFilterRef.current = true;
+              if (val === 'CUSTOM') {
+                setShowCustomDatePicker(true);
+                if (!customDateFilter) {
+                  setCustomDateFilter(getLocalTodayString());
+                }
+              } else {
+                setShowCustomDatePicker(false);
+                setCustomDateFilter('');
+                setDateFilterPreset(val as TaskDateFilterPreset);
+              }
+            };
 
-            const hasNarrowingTaskFilters = activeTaskFilterCount > 0;
+            const scheduleOptions = [
+              { value: 'ALL', label: 'All Dates' },
+              { value: 'TODAY', label: 'Today' },
+              { value: 'WEEK', label: 'This Week (7d)' },
+              { value: 'OVERDUE', label: 'Overdue' },
+              { value: 'DAILY_ONLY', label: 'Daily Only' },
+              { value: 'QUARTER', label: 'Next 90d' },
+              { value: 'CUSTOM', label: 'Pick Date...' },
+            ];
 
-            const resetAllTaskFilters = () => {
-              setTaskAssigneeScope('ALL');
+            const phaseOptions = [
+              { value: 'ALL', label: `All Phases (${project.phases.length})` },
+              ...project.phases.map((ph) => ({
+                value: ph.id,
+                label: `Phase ${ph.order}: ${ph.name}${ph.isArchived ? ' (Archived)' : ''}`,
+              })),
+            ];
+
+            const activePhasesList = project.phases.filter((ph) => !ph.isArchived);
+            const firstActiveWithTasksId =
+              activePhasesList.find((ph) => ph.tasks.some((t) => t.state !== 'Completed'))?.id ||
+              activePhasesList[0]?.id;
+            const isPhaseExpandedByDefault = (ph: (typeof project.phases)[number]) => {
+              if (ph.isArchived) return false;
+              if (activePhasesList.length >= 4) {
+                return ph.id === firstActiveWithTasksId;
+              }
+              return true;
+            };
+            const areAllExpanded = project.phases.every((ph) =>
+              ph.id in collapsedPhases ? !collapsedPhases[ph.id] : isPhaseExpandedByDefault(ph)
+            );
+
+            const defaultScope = executiveView ? 'ALL' : 'SELF';
+            const defaultDatePreset: TaskDateFilterPreset = executiveView ? 'ALL' : 'TODAY';
+            const hasNonDefaultFilters =
+              taskAssigneeScope !== defaultScope ||
+              taskMemberFilter !== 'ALL' ||
+              selectedPhaseFilter !== 'ALL' ||
+              dateFilterPreset !== defaultDatePreset ||
+              Boolean(customDateFilter) ||
+              Boolean(taskSearch.trim());
+
+            const resetToRoleDefault = () => {
+              hasUserChangedTaskFilterRef.current = false;
+              setTaskAssigneeScope(defaultScope);
               setTaskMemberFilter('ALL');
-              setDateFilterPreset('ALL');
+              setSelectedPhaseFilter('ALL');
+              setDateFilterPreset(defaultDatePreset);
               setCustomDateFilter('');
+              setShowCustomDatePicker(false);
               setTaskSearch('');
               setShowMobileTaskFilters(false);
             };
 
-            const assigneeScopeLabel =
-              taskAssigneeScope === 'SELF'
-                ? 'My Tasks'
-                : taskAssigneeScope === 'OTHERS'
-                  ? 'Others'
-                  : 'All Assignees';
-
-            const dateScopeLabel = customDateFilter
+            const assigneeLabel =
+              assigneeOptions.find((o) => o.value === combinedAssigneeValue)?.label || 'All Assignees';
+            const scheduleLabel = customDateFilter
               ? customDateFilter
-              : dateFilterPreset === 'TODAY'
-                ? 'Today'
-                : dateFilterPreset === 'WEEK'
-                  ? 'This Week (7d)'
-                  : dateFilterPreset === 'QUARTER'
-                    ? '3 Months (90d)'
-                    : dateFilterPreset === 'DAILY_ONLY'
-                      ? 'Daily Only'
-                      : 'All Dates';
+              : scheduleOptions.find((o) => o.value === dateFilterPreset)?.label || 'All Dates';
 
             return (
               <div className="space-y-2">
-                {/* Mobile Compact Toolbar (< md) */}
-                <div ref={mobileTaskFilterRef} className="md:hidden relative">
-                  <div className="bg-surface border border-line rounded-xl p-2 flex items-center gap-2">
-                    <div className="relative flex-1 min-w-0">
-                      <Search className="w-3.5 h-3.5 text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="text"
-                        value={taskSearch}
-                        onChange={(e) => setTaskSearch(e.target.value)}
-                        placeholder="Search tasks by title, description, or assignee..."
-                        className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-line bg-surface-subtle text-xs text-ink placeholder:text-muted min-h-[36px] focus:outline-hidden focus:border-accent"
-                      />
-                      {taskSearch && (
-                        <button
-                          type="button"
-                          onClick={() => setTaskSearch('')}
-                          aria-label="Clear task search"
-                          className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-ink cursor-pointer"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowMobileTaskFilters((prev) => !prev)}
-                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 min-h-[36px] shrink-0 cursor-pointer transition-colors ${
-                        activeTaskFilterCount > 0
-                          ? 'bg-accent-soft text-accent border-accent/30'
-                          : 'bg-surface border-line text-ink hover:bg-surface-hover'
-                      }`}
-                    >
-                      <SlidersHorizontal className="w-3.5 h-3.5" />
-                      <span>Filters{activeTaskFilterCount > 0 ? ` (${activeTaskFilterCount})` : ''}</span>
-                    </button>
+                {/* Single-Row Compact Responsive Toolbar */}
+                <div className="bg-surface border border-line rounded-xl p-2.5 flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={taskSearch}
+                      onChange={(e) => {
+                        hasUserChangedTaskFilterRef.current = true;
+                        setTaskSearch(e.target.value);
+                      }}
+                      placeholder="Search tasks by title, description, or assignee..."
+                      className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-line bg-surface-subtle text-xs text-ink placeholder:text-muted min-h-[36px] focus:outline-hidden focus:border-accent"
+                    />
+                    {taskSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setTaskSearch('')}
+                        aria-label="Clear task search"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
 
-                  {showMobileTaskFilters && (
-                    <div className="absolute right-0 left-0 mt-1.5 z-30 bg-surface border border-line rounded-xl shadow-xl p-3 space-y-3">
-                      <div className="space-y-1.5">
-                        <span className="text-[11px] font-semibold text-muted uppercase tracking-wider">
-                          Assignee Scope
-                        </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {(
-                            [
-                              { key: 'SELF', label: 'My Tasks' },
-                              { key: 'OTHERS', label: 'Others' },
-                              { key: 'ALL', label: 'All Assignees' },
-                            ] as const
-                          ).map((opt) => (
-                            <button
-                              key={opt.key}
-                              type="button"
-                              onClick={() => setTaskAssigneeScope(opt.key)}
-                              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                                taskAssigneeScope === opt.key
-                                  ? 'bg-brand text-white'
-                                  : 'bg-surface-subtle hover:bg-surface-hover text-ink border border-line'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
+                  <SoftSelect
+                    value={combinedAssigneeValue}
+                    onChange={handleCombinedAssigneeChange}
+                    aria-label="Filter tasks by assignee"
+                    className="shrink-0 min-w-[140px] [&>button]:h-9 [&>button]:min-h-[36px] [&>button]:rounded-lg [&>button]:px-3 [&>button]:text-xs"
+                    options={assigneeOptions}
+                  />
 
-                      <div className="space-y-1.5">
-                        <span className="text-[11px] font-semibold text-muted uppercase tracking-wider">
-                          Project Member
-                        </span>
-                        <SoftSelect
-                          value={taskMemberFilter}
-                          onChange={(val) => setTaskMemberFilter(val)}
-                          aria-label="Filter tasks by project member"
-                          options={taskMemberDropdownOptions}
-                        />
-                      </div>
+                  <SoftSelect
+                    value={scheduleValue}
+                    onChange={handleScheduleChange}
+                    aria-label="Filter tasks by schedule"
+                    className="shrink-0 min-w-[135px] [&>button]:h-9 [&>button]:min-h-[36px] [&>button]:rounded-lg [&>button]:px-3 [&>button]:text-xs"
+                    options={scheduleOptions}
+                  />
 
-                      <div className="space-y-1.5">
-                        <span className="text-[11px] font-semibold text-muted uppercase tracking-wider">
-                          Date &amp; Recurrence
-                        </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {(
-                            [
-                              { key: 'TODAY', label: 'Today' },
-                              { key: 'WEEK', label: 'This Week (7d)' },
-                              { key: 'QUARTER', label: '3 Months (90d)' },
-                              { key: 'DAILY_ONLY', label: 'Daily Only' },
-                              { key: 'ALL', label: 'All Dates' },
-                            ] as Array<{ key: TaskDateFilterPreset; label: string }>
-                          ).map((preset) => {
-                            const isActive = !customDateFilter && dateFilterPreset === preset.key;
-                            return (
-                              <button
-                                key={preset.key}
-                                type="button"
-                                onClick={() => {
-                                  setCustomDateFilter('');
-                                  setDateFilterPreset(preset.key);
-                                }}
-                                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                                  isActive
-                                    ? 'bg-brand text-white'
-                                    : 'bg-surface-subtle hover:bg-surface-hover text-ink border border-line'
-                                }`}
-                              >
-                                {preset.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
+                  {(showCustomDatePicker || customDateFilter) && (
+                    <input
+                      type="date"
+                      value={customDateFilter}
+                      onChange={(e) => {
+                        hasUserChangedTaskFilterRef.current = true;
+                        setCustomDateFilter(e.target.value);
+                      }}
+                      aria-label="Pick specific task date"
+                      className="px-2.5 py-1 rounded-lg border border-line bg-surface-subtle text-xs text-ink h-9 focus:outline-hidden focus:border-accent"
+                    />
+                  )}
 
-                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-line">
-                        <div className="flex items-center gap-1.5">
-                          <Calendar className="w-3.5 h-3.5 text-muted shrink-0" />
-                          <input
-                            type="date"
-                            value={customDateFilter}
-                            onChange={(e) => setCustomDateFilter(e.target.value)}
-                            aria-label="Filter tasks by specific date"
-                            className="px-2 py-1 rounded-lg border border-line bg-surface-subtle text-xs text-ink min-h-[34px]"
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          onClick={resetAllTaskFilters}
-                          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-accent bg-accent-soft cursor-pointer"
-                        >
-                          Reset Filters
-                        </button>
-                      </div>
-                    </div>
+                  {project.phases.length > 1 && (
+                    <SoftSelect
+                      value={selectedPhaseFilter}
+                      onChange={(val) => {
+                        hasUserChangedTaskFilterRef.current = true;
+                        setSelectedPhaseFilter(val);
+                        if (val !== 'ALL') {
+                          setCollapsedPhases((prev) => ({ ...prev, [val]: false }));
+                        }
+                      }}
+                      aria-label="Filter by phase"
+                      className="shrink-0 min-w-[150px] max-w-[220px] [&>button]:h-9 [&>button]:min-h-[36px] [&>button]:rounded-lg [&>button]:px-3 [&>button]:text-xs"
+                      options={phaseOptions}
+                    />
+                  )}
+
+                  {selectedPhaseFilter === 'ALL' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextCollapsed: Record<string, boolean> = {};
+                        project.phases.forEach((ph) => {
+                          nextCollapsed[ph.id] = areAllExpanded;
+                        });
+                        setCollapsedPhases(nextCollapsed);
+                      }}
+                      className="shrink-0 h-9 px-3 rounded-lg bg-surface-subtle hover:bg-surface-hover border border-line text-xs font-semibold text-ink cursor-pointer transition-colors"
+                    >
+                      {areAllExpanded ? 'Collapse All' : 'Expand All'}
+                    </button>
                   )}
                 </div>
 
-                {/* Desktop Inline Toolbar (md+) */}
-                <div className="hidden md:block bg-surface border border-line rounded-xl p-2.5 space-y-2.5">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="relative flex-1 max-w-md">
-                      <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="text"
-                        value={taskSearch}
-                        onChange={(e) => setTaskSearch(e.target.value)}
-                        placeholder="Search tasks by title, description, or assignee..."
-                        className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-line bg-surface-subtle text-xs text-ink placeholder:text-muted min-h-[36px] focus:outline-hidden focus:border-accent"
-                      />
-                      {taskSearch && (
-                        <button
-                          type="button"
-                          onClick={() => setTaskSearch('')}
-                          aria-label="Clear task search"
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink cursor-pointer"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <SoftSelect
-                        value={taskMemberFilter}
-                        onChange={(val) => setTaskMemberFilter(val)}
-                        aria-label="Filter tasks by project member"
-                        className="shrink-0 [&>button]:h-9 [&>button]:min-h-[36px] [&>button]:rounded-lg [&>button]:px-3 [&>button]:text-xs"
-                        options={taskMemberDropdownOptions}
-                      />
-                      <span className="h-4 w-px bg-line hidden lg:inline-block" aria-hidden="true" />
-                      <span className="text-[11px] font-semibold text-muted mr-1">Assignee:</span>
-                      {(
-                        [
-                          { key: 'SELF', label: 'My Tasks' },
-                          { key: 'OTHERS', label: 'Others' },
-                          { key: 'ALL', label: 'All Assignees' },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.key}
-                          type="button"
-                          onClick={() => setTaskAssigneeScope(opt.key)}
-                          className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer min-h-[34px] ${
-                            taskAssigneeScope === opt.key
-                              ? 'bg-brand text-white shadow-2xs'
-                              : 'bg-surface-subtle hover:bg-surface-hover text-ink border border-line'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-line">
-                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                      {(
-                        [
-                          { key: 'TODAY', label: 'Today' },
-                          { key: 'WEEK', label: 'This Week (7d)' },
-                          { key: 'QUARTER', label: '3 Months (90d)' },
-                          { key: 'DAILY_ONLY', label: 'Daily Only' },
-                          { key: 'ALL', label: 'All Dates' },
-                        ] as Array<{ key: TaskDateFilterPreset; label: string }>
-                      ).map((preset) => {
-                        const isActive = !customDateFilter && dateFilterPreset === preset.key;
-                        return (
-                          <button
-                            key={preset.key}
-                            type="button"
-                            onClick={() => {
-                              setCustomDateFilter('');
-                              setDateFilterPreset(preset.key);
-                            }}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer min-h-[34px] ${
-                              isActive
-                                ? 'bg-brand text-white shadow-2xs'
-                                : 'bg-surface-subtle hover:bg-surface-hover text-ink border border-line'
-                            }`}
-                          >
-                            {preset.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <div className="flex items-center gap-1.5">
-                        <Calendar className="w-3.5 h-3.5 text-muted shrink-0" />
-                        <input
-                          type="date"
-                          value={customDateFilter}
-                          onChange={(e) => setCustomDateFilter(e.target.value)}
-                          aria-label="Filter tasks by specific date"
-                          className="px-2.5 py-1 rounded-lg border border-line bg-surface-subtle text-xs text-ink min-h-[34px] focus:outline-hidden focus:border-accent"
-                        />
-                      </div>
-                      {(customDateFilter || dateFilterPreset !== 'TODAY') && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCustomDateFilter('');
-                            setDateFilterPreset('TODAY');
-                          }}
-                          className="px-2.5 py-1 rounded-lg text-xs font-semibold text-accent bg-accent-soft hover:opacity-90 cursor-pointer min-h-[34px] whitespace-nowrap"
-                        >
-                          Reset to Today
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Anti-Confusion Active Filter Banner */}
-                {hasNarrowingTaskFilters && (
+                {/* Active Filters Strip (shown ONLY when non-default filters or search are active) */}
+                {hasNonDefaultFilters && (
                   <div className="bg-surface-subtle border border-line rounded-xl px-3 py-2 flex items-center justify-between gap-2 flex-wrap text-xs">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-muted font-medium">Active filters:</span>
-                      {taskAssigneeScope !== 'ALL' && (
+                      {combinedAssigneeValue !== defaultScope && (
                         <span className="px-2 py-0.5 rounded-md bg-accent-soft text-accent font-semibold">
-                          {assigneeScopeLabel}
+                          {assigneeLabel}
                         </span>
                       )}
-                      {taskMemberFilter !== 'ALL' && (
+                      {(dateFilterPreset !== defaultDatePreset || Boolean(customDateFilter)) && (
                         <span className="px-2 py-0.5 rounded-md bg-accent-soft text-accent font-semibold">
-                          Member: {selectedMemberLabel}
+                          {scheduleLabel}
                         </span>
                       )}
-                      {(dateFilterPreset !== 'ALL' || Boolean(customDateFilter)) && (
+                      {selectedPhaseFilter !== 'ALL' && (
                         <span className="px-2 py-0.5 rounded-md bg-accent-soft text-accent font-semibold">
-                          {dateScopeLabel}
+                          {phaseOptions.find((p) => p.value === selectedPhaseFilter)?.label || 'Phase'}
                         </span>
                       )}
                       {taskSearch.trim() && (
@@ -2967,10 +2993,10 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                     </div>
                     <button
                       type="button"
-                      onClick={resetAllTaskFilters}
+                      onClick={resetToRoleDefault}
                       className="text-xs font-semibold text-accent hover:underline cursor-pointer shrink-0"
                     >
-                      Reset / Show All
+                      Reset
                     </button>
                   </div>
                 )}
@@ -2988,6 +3014,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 Boolean(taskSearch.trim());
               const searchLower = taskSearch.trim().toLowerCase();
 
+              const todayDayStr = getLocalTodayString();
               const phaseEntries = project.phases.map((phase) => {
                 const completedTasksCount = phase.tasks.filter((t) => t.state === 'Completed').length;
                 const totalTasksCount = phase.tasks.length;
@@ -3016,10 +3043,21 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                   }
                   return true;
                 });
-                const activeTasksCount = phase.tasks.filter(
-                  (t) => t.state !== 'Completed'
-                ).length;
-                return { phase, completedTasksCount, activeTasksCount, totalTasksCount, phasePct, visibleTasks };
+                const activeTasksCount = totalTasksCount - completedTasksCount;
+                const overdueTasksCount = phase.tasks.filter((t) => {
+                  if (t.state === 'Completed') return false;
+                  const end = toLocalDayString((t as any).endDate ?? t.plannedEnd);
+                  return Boolean(end && end < todayDayStr);
+                }).length;
+                return {
+                  phase,
+                  completedTasksCount,
+                  activeTasksCount,
+                  overdueTasksCount,
+                  totalTasksCount,
+                  phasePct,
+                  visibleTasks,
+                };
               });
 
               const activePhasesList = project.phases.filter((ph) => !ph.isArchived);
@@ -3075,176 +3113,253 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 );
               }
 
-              return renderedPhases.map(({ phase, completedTasksCount, activeTasksCount, totalTasksCount, phasePct, visibleTasks }) => {
-                const expanded = isPhaseExpanded(phase);
-                return (
-                <div
-                  key={phase.id}
-                  id={`phase-card-${phase.id}`}
-                  className="crest-surface rounded-xl overflow-hidden"
-                >
-                  {/* Slim Collapsible Phase Header Bar */}
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    aria-expanded={expanded}
-                    onClick={() =>
-                      setCollapsedPhases((prev) => ({
-                        ...prev,
-                        [phase.id]: expanded,
-                      }))
-                    }
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setCollapsedPhases((prev) => ({
-                          ...prev,
-                          [phase.id]: expanded,
-                        }));
-                      }
-                    }}
-                    className={`px-4 py-3 bg-surface-subtle/90 ${
-                      expanded ? 'border-b border-line' : ''
-                    } flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer select-none hover:bg-surface-hover/50 transition-colors`}
-                  >
-                    <div className="space-y-1.5 min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-muted shrink-0">
-                          {expanded ? (
-                            <ChevronDown className="w-4 h-4" />
-                          ) : (
-                            <ChevronRight className="w-4 h-4" />
-                          )}
-                        </span>
-                        <span className="text-[10px] font-bold text-brand bg-accent-soft border border-brand/35 px-2 py-0.5 rounded-md shrink-0 tabular-nums">
-                          Phase {phase.order}
-                        </span>
-                        <h4 className="font-bold text-sm text-ink truncate">
-                          {phase.name}
-                        </h4>
-                        <span
-                          className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 tabular-nums ${
-                            activeTasksCount > 0
-                              ? 'bg-amber-500/15 text-amber-300 border-amber-500/30 [[data-theme="light"]_&]:bg-amber-100 [[data-theme="light"]_&]:text-amber-800 [[data-theme="light"]_&]:border-amber-300'
-                              : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 [[data-theme="light"]_&]:bg-emerald-100 [[data-theme="light"]_&]:text-emerald-800 [[data-theme="light"]_&]:border-emerald-300'
-                          }`}
+              const totalVisibleTasksAcrossPhases = renderedPhases.reduce(
+                (sum, entry) => sum + entry.visibleTasks.length,
+                0
+              );
+              const totalProjectTaskCount = project.phases.reduce((sum, ph) => sum + ph.tasks.length, 0);
+
+              return (
+                <>
+                  {isTaskListFiltered && totalProjectTaskCount > 0 && totalVisibleTasksAcrossPhases === 0 && (
+                    <div className="p-5 rounded-2xl bg-surface border border-line text-center space-y-2.5">
+                      <p className="text-xs text-muted">
+                        {taskAssigneeScope === 'SELF' && dateFilterPreset === 'TODAY'
+                          ? `No tasks assigned to you for Today (${totalProjectTaskCount} total tasks in this project).`
+                          : `0 of ${totalProjectTaskCount} project tasks match your active filters.`}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          hasUserChangedTaskFilterRef.current = true;
+                          setTaskAssigneeScope('ALL');
+                          setTaskMemberFilter('ALL');
+                          setSelectedPhaseFilter('ALL');
+                          setCustomDateFilter('');
+                          setShowCustomDatePicker(false);
+                          setDateFilterPreset('ALL');
+                          setTaskSearch('');
+                        }}
+                        className="px-4 py-2 rounded-xl text-xs font-semibold bg-brand text-[var(--theme-on-brand)] hover:opacity-90 cursor-pointer"
+                      >
+                        Show all {totalProjectTaskCount} project tasks
+                      </button>
+                    </div>
+                  )}
+                  {renderedPhases.map(({ phase, completedTasksCount, activeTasksCount, overdueTasksCount, totalTasksCount, phasePct, visibleTasks }) => {
+                    const expanded = isPhaseExpanded(phase);
+                    const isPhaseMenuOpen = openPhaseMenuId === phase.id;
+                    return (
+                    <div
+                      key={phase.id}
+                      id={`phase-card-${phase.id}`}
+                      className="crest-surface rounded-xl overflow-visible"
+                    >
+                      {/* Slim Collapsible Phase Header Bar */}
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        aria-expanded={expanded}
+                        onClick={() =>
+                          setCollapsedPhases((prev) => ({
+                            ...prev,
+                            [phase.id]: expanded,
+                          }))
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setCollapsedPhases((prev) => ({
+                              ...prev,
+                              [phase.id]: expanded,
+                            }));
+                          }
+                        }}
+                        className={`px-4 py-3 bg-surface-subtle/90 rounded-t-xl ${
+                          expanded ? 'border-b border-line' : 'rounded-b-xl'
+                        } flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer select-none hover:bg-surface-hover/50 transition-colors`}
+                      >
+                        <div className="space-y-1.5 min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-muted shrink-0">
+                              {expanded ? (
+                                <ChevronDown className="w-4 h-4" />
+                              ) : (
+                                <ChevronRight className="w-4 h-4" />
+                              )}
+                            </span>
+                            <span className="text-[10px] font-bold text-brand bg-accent-soft border border-brand/35 px-2 py-0.5 rounded-md shrink-0 tabular-nums">
+                              Phase {phase.order}
+                            </span>
+                            <h4 className="font-bold text-sm text-ink truncate">
+                              {phase.name}
+                            </h4>
+                            <span
+                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 tabular-nums ${
+                                activeTasksCount > 0
+                                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/30 [[data-theme="light"]_&]:bg-amber-100 [[data-theme="light"]_&]:text-amber-800 [[data-theme="light"]_&]:border-amber-300'
+                                  : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 [[data-theme="light"]_&]:bg-emerald-100 [[data-theme="light"]_&]:text-emerald-800 [[data-theme="light"]_&]:border-emerald-300'
+                              }`}
+                            >
+                              {activeTasksCount} active
+                            </span>
+                            {phase.isArchived && (
+                              <span className="text-[10px] bg-surface border border-line text-muted px-2 py-0.5 rounded-full shrink-0">
+                                Archived
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2.5 flex-wrap text-[11px] text-muted tabular-nums pl-6">
+                            <span>
+                              {new Date(phase.plannedStart).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} –{' '}
+                              {new Date(phase.plannedEnd).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                            </span>
+                            <span>&bull;</span>
+                            <span>
+                              {activeTasksCount} active &middot; {completedTasksCount} done
+                              {overdueTasksCount > 0 && (
+                                <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                                  {' '}&middot; {overdueTasksCount} overdue
+                                </span>
+                              )}
+                              {isTaskListFiltered && visibleTasks.length !== totalTasksCount && (
+                                <span className="text-ink font-medium">
+                                  {' '}&middot; Showing {visibleTasks.length} of {totalTasksCount}
+                                </span>
+                              )}
+                            </span>
+                            <div className="w-24 h-1.5 rounded-full bg-surface border border-line overflow-hidden hidden sm:block">
+                              <div
+                                className="h-full rounded-full transition-all"
+                                style={{
+                                  width: `${Math.min(100, Math.max(0, phasePct))}%`,
+                                  background: 'linear-gradient(90deg, #A8245B 0%, #D49446 100%)',
+                                }}
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div
+                          className="flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
+                          onClick={(e) => e.stopPropagation()}
                         >
-                          {activeTasksCount} active
-                        </span>
-                        {phase.isArchived && (
-                          <span className="text-[10px] bg-surface border border-line text-muted px-2 py-0.5 rounded-full shrink-0">
-                            Archived
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-3 flex-wrap text-[11px] text-muted tabular-nums pl-6">
-                        <span>
-                          {new Date(phase.plannedStart).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} –{' '}
-                          {new Date(phase.plannedEnd).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                        </span>
-                        <span>&bull;</span>
-                        <span>
-                          {isTaskListFiltered && visibleTasks.length !== totalTasksCount
-                            ? `Showing ${visibleTasks.length} of ${totalTasksCount} tasks`
-                            : `${completedTasksCount}/${totalTasksCount} tasks (${phasePct}%)`}
-                        </span>
-                        <div className="w-24 h-1.5 rounded-full bg-surface border border-line overflow-hidden hidden sm:block">
-                          <div
-                            className="h-full rounded-full transition-all"
-                            style={{
-                              width: `${Math.min(100, Math.max(0, phasePct))}%`,
-                              background: 'linear-gradient(90deg, #A8245B 0%, #D49446 100%)',
-                            }}
-                          />
+                          {canCreateTask && (
+                            <button
+                              id={`add-task-btn-${phase.id}`}
+                              onClick={() => {
+                                setSelectedPhaseId(phase.id);
+                                setTaskRows([
+                                  createEmptyTaskRow({
+                                    assigneeIds: canAssignOthers ? [] : currentUser?.id ? [currentUser.id] : [],
+                                  }),
+                                ]);
+                                setShowNewTaskModal(true);
+                                setAssignableUsers(usersList as any);
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-line text-xs font-semibold text-ink flex items-center gap-1 cursor-pointer transition-colors"
+                            >
+                              <Plus className="w-3.5 h-3.5 text-accent" />
+                              Task
+                            </button>
+                          )}
+                          {canManage && (
+                            <div className="relative" data-phase-actions-menu>
+                              <button
+                                type="button"
+                                onClick={() => setOpenPhaseMenuId(isPhaseMenuOpen ? null : phase.id)}
+                                title="Phase actions"
+                                aria-label="Phase actions"
+                                className="p-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-line text-muted hover:text-ink flex items-center justify-center cursor-pointer transition-colors"
+                              >
+                                <MoreHorizontal className="w-4 h-4" />
+                              </button>
+                              {isPhaseMenuOpen && (
+                                <div className="absolute right-0 top-full mt-1.5 w-48 rounded-xl bg-surface border border-line shadow-xl py-1.5 z-50">
+                                  {phase.isArchived ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenPhaseMenuId(null);
+                                        void handleUnarchivePhase(phase.id);
+                                      }}
+                                      className="w-full text-left px-3 py-2 text-xs font-medium text-ink hover:bg-surface-hover flex items-center gap-2 cursor-pointer"
+                                    >
+                                      <ArchiveRestore className="w-3.5 h-3.5 text-brand" />
+                                      <span>Unarchive Phase</span>
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenPhaseMenuId(null);
+                                        setPhaseActionConfirm({
+                                          type: 'archive',
+                                          phaseId: phase.id,
+                                          phaseName: phase.name,
+                                          taskCount: totalTasksCount,
+                                        });
+                                      }}
+                                      className="w-full text-left px-3 py-2 text-xs font-medium text-ink hover:bg-surface-hover flex items-center gap-2 cursor-pointer"
+                                    >
+                                      <Archive className="w-3.5 h-3.5 text-muted" />
+                                      <span>Archive Phase</span>
+                                    </button>
+                                  )}
+                                  <div className="my-1 border-t border-line" />
+                                  <button
+                                    type="button"
+                                    disabled={deletingPhaseId === phase.id}
+                                    onClick={() => {
+                                      setOpenPhaseMenuId(null);
+                                      setPhaseActionConfirm({
+                                        type: 'delete',
+                                        phaseId: phase.id,
+                                        phaseName: phase.name,
+                                        taskCount: totalTasksCount,
+                                      });
+                                    }}
+                                    className="w-full text-left px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <span>Delete Phase</span>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
-                    </div>
 
-                    <div
-                      className="flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {canCreateTask && (
-                        <button
-                          id={`add-task-btn-${phase.id}`}
-                          onClick={() => {
-                            setSelectedPhaseId(phase.id);
-                            setTaskRows([
-                              createEmptyTaskRow({
-                                assigneeIds: canAssignOthers ? [] : currentUser?.id ? [currentUser.id] : [],
-                              }),
-                            ]);
-                            setShowNewTaskModal(true);
-                            setAssignableUsers(usersList as any);
-                          }}
-                          className="px-3 py-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-line text-xs font-semibold text-ink flex items-center gap-1 cursor-pointer transition-colors"
-                        >
-                          <Plus className="w-3.5 h-3.5 text-accent" />
-                          Task
-                        </button>
-                      )}
-                      {canManage && (
-                        <>
-                          {phase.isArchived ? (
+                      {/* Tasks List (Collapsible) */}
+                      {expanded && (
+                      <div className="divide-y divide-line">
+                        {phase.tasks.length === 0 ? (
+                          <div className="p-4 text-xs text-muted italic text-center">
+                            No tasks in this phase yet.
+                          </div>
+                        ) : visibleTasks.length === 0 ? (
+                          <div className="p-4 text-xs text-muted text-center flex items-center justify-center gap-2 flex-wrap">
+                            <span>
+                              0 of {totalTasksCount} tasks match current filter ({activeTasksCount} active, {completedTasksCount} done)
+                            </span>
                             <button
                               type="button"
-                              onClick={() => handleUnarchivePhase(phase.id)}
-                              title="Unarchive Phase (Restore to Active)"
-                              className="p-1.5 rounded-lg hover:bg-surface-hover text-brand hover:text-brand-hover flex items-center justify-center cursor-pointer"
+                              onClick={() => {
+                                hasUserChangedTaskFilterRef.current = true;
+                                setTaskAssigneeScope('ALL');
+                                setTaskMemberFilter('ALL');
+                                setCustomDateFilter('');
+                                setShowCustomDatePicker(false);
+                                setDateFilterPreset('ALL');
+                                setTaskSearch('');
+                              }}
+                              className="text-accent font-semibold hover:underline cursor-pointer"
                             >
-                              <ArchiveRestore className="w-4 h-4" />
+                              Clear filter
                             </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleArchivePhase(phase.id)}
-                              title="Archive Phase"
-                              className="p-1.5 rounded-lg hover:bg-surface-hover text-muted hover:text-ink flex items-center justify-center cursor-pointer"
-                            >
-                              <Archive className="w-4 h-4" />
-                            </button>
-                          )}
-                          <button
-                            onClick={() => handleDeletePhase(phase.id)}
-                            disabled={deletingPhaseId === phase.id}
-                            title="Delete Phase (only allowed if empty)"
-                            className="p-1.5 rounded-lg hover:bg-rose-500/15 text-rose-400 flex items-center justify-center cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                          >
-                            {deletingPhaseId === phase.id ? (
-                              <Loader2 className="w-4 h-4 animate-spin" />
-                            ) : (
-                              <Trash2 className="w-4 h-4" />
-                            )}
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Tasks List (Collapsible) */}
-                  {expanded && (
-                  <div className="divide-y divide-line">
-                    {phase.tasks.length === 0 ? (
-                      <div className="p-4 text-xs text-muted italic text-center">
-                        No tasks in this phase yet.
-                      </div>
-                    ) : visibleTasks.length === 0 ? (
-                      <div className="p-4 text-xs text-muted text-center flex items-center justify-center gap-2 flex-wrap">
-                        <span>No tasks scheduled for this date filter.</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setTaskAssigneeScope('ALL');
-                            setCustomDateFilter('');
-                            setDateFilterPreset('ALL');
-                            setTaskSearch('');
-                          }}
-                          className="text-accent font-semibold hover:underline cursor-pointer"
-                        >
-                          Show All Tasks
-                        </button>
-                      </div>
-                    ) : (
+                          </div>
+                        ) : (
                       visibleTasks.map((task) => {
                         const isExpanded = expandedTasks[task.id];
                         const canEditTask =
@@ -3613,7 +3728,9 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                   )}
                 </div>
                 );
-              });
+              })}
+                </>
+              );
             })()}
           </div>
         </div>
@@ -6406,6 +6523,61 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               >
                 {deleteSubProjectSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 {deleteSubProjectSubmitting ? 'Deleting...' : 'Delete Sub-Project'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PHASE ARCHIVE / DELETE CONFIRMATION MODAL */}
+      {phaseActionConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-2xl bg-surface border border-line shadow-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display font-bold text-base text-ink">
+                {phaseActionConfirm.type === 'delete'
+                  ? `Delete "${phaseActionConfirm.phaseName}"?`
+                  : `Archive "${phaseActionConfirm.phaseName}"?`}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPhaseActionConfirm(null)}
+                className="p-1.5 rounded-lg text-muted hover:bg-surface-hover cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-muted leading-relaxed">
+              {phaseActionConfirm.type === 'delete'
+                ? `Delete "${phaseActionConfirm.phaseName}" and its ${phaseActionConfirm.taskCount} task${phaseActionConfirm.taskCount === 1 ? '' : 's'}? (Note: only empty phases can be deleted.)`
+                : `Archive "${phaseActionConfirm.phaseName}" (${phaseActionConfirm.taskCount} task${phaseActionConfirm.taskCount === 1 ? '' : 's'})? You can restore it anytime from the phase menu.`}
+            </p>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPhaseActionConfirm(null)}
+                className="px-4 py-2 rounded-xl border border-line text-xs font-semibold text-muted hover:bg-surface-hover cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = phaseActionConfirm;
+                  setPhaseActionConfirm(null);
+                  if (target.type === 'delete') {
+                    void handleDeletePhase(target.phaseId);
+                  } else {
+                    void handleArchivePhase(target.phaseId);
+                  }
+                }}
+                className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
+                  phaseActionConfirm.type === 'delete'
+                    ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                    : 'bg-brand hover:bg-brand-hover text-[var(--theme-on-brand)]'
+                }`}
+              >
+                {phaseActionConfirm.type === 'delete' ? 'Delete Phase' : 'Archive Phase'}
               </button>
             </div>
           </div>

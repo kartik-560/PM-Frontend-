@@ -237,6 +237,18 @@ export interface ProjectMetrics {
   totalTasks: number;
   completedTasks: number;
   nextMilestone: Milestone | null;
+  summary?: {
+    total: number;
+    done: number;
+    active: number;
+    overdue: number;
+    riskFlagged: number;
+    openIssues: number;
+    criticalIssues: number;
+    openRisks: number;
+    overdueMilestones: number;
+    pendingApprovals: number;
+  };
 }
 
 export interface Project {

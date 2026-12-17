@@ -1,6 +1,6 @@
 import { Task } from '../types.ts';
 
-export type TaskDateFilterPreset = 'TODAY' | 'WEEK' | 'QUARTER' | 'DAILY_ONLY' | 'ALL';
+export type TaskDateFilterPreset = 'TODAY' | 'WEEK' | 'QUARTER' | 'DAILY_ONLY' | 'OVERDUE' | 'ALL';
 
 /**
  * Formats a Date or date string into a local calendar day string (`YYYY-MM-DD`).
@@ -53,6 +53,10 @@ export function matchesTaskDateFilter(
   const endDay = toLocalDayString((task as any).endDate ?? task.plannedEnd);
   const createdDay = toLocalDayString((task as any).createdAt);
   const isCompleted = task.state === 'Completed';
+
+  if (preset === 'OVERDUE' && !customDate) {
+    return !isCompleted && Boolean(endDay && endDay < today);
+  }
 
   // Single-Day View (Today or custom selected date D)
   if (customDate || preset === 'TODAY') {
