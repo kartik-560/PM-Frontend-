@@ -81,7 +81,38 @@ export const GeneralTasksView: React.FC = () => {
   const [updatingStateId, setUpdatingStateId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // Modal form state
+  // Modal form state (edit mode uses single fields; create mode supports up to 25 rows)
+  interface GeneralTaskRow {
+    key: string;
+    title: string;
+    description: string;
+    category: string;
+    assigneeId: string;
+    priority: TaskPriority;
+    plannedHours: number;
+    plannedStart: string;
+    plannedEnd: string;
+    isPrivate: boolean;
+  }
+
+  const createEmptyGeneralRow = (overrides?: Partial<GeneralTaskRow>): GeneralTaskRow => {
+    const today = new Date().toISOString().slice(0, 10);
+    return {
+      key: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      title: '',
+      description: '',
+      category: 'General',
+      assigneeId: currentUser?.id || '',
+      priority: 'Normal',
+      plannedHours: 2,
+      plannedStart: today,
+      plannedEnd: today,
+      isPrivate: false,
+      ...overrides,
+    };
+  };
+
+  const [taskRows, setTaskRows] = useState<GeneralTaskRow[]>(() => [createEmptyGeneralRow()]);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<string>('General');
@@ -134,16 +165,7 @@ export const GeneralTasksView: React.FC = () => {
 
   const openCreateModal = () => {
     setEditingTask(null);
-    setTitle('');
-    setDescription('');
-    setCategory('General');
-    setAssigneeId(currentUser?.id || '');
-    setPriority('Normal');
-    setPlannedHours(2);
-    const today = new Date().toISOString().slice(0, 10);
-    setPlannedStart(today);
-    setPlannedEnd(today);
-    setIsPrivate(false);
+    setTaskRows([createEmptyGeneralRow()]);
     setShowModal(true);
   };
 
@@ -163,55 +185,129 @@ export const GeneralTasksView: React.FC = () => {
 
   const handleSaveTask = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) {
-      showToast('error', 'Task title is required.');
+
+    if (editingTask) {
+      if (!title.trim()) {
+        showToast('error', 'Task title is required.');
+        return;
+      }
+      if (plannedEnd < plannedStart) {
+        showToast('error', 'Due date cannot be earlier than start date.');
+        return;
+      }
+      const effectiveAssigneeId = isPrivate ? currentUser?.id || '' : assigneeId;
+      if (!effectiveAssigneeId) {
+        showToast('error', 'Please select an assignee for this task.');
+        return;
+      }
+
+      try {
+        setSubmitting(true);
+        const payload = {
+          title: title.trim(),
+          description: description.trim() || null,
+          phaseId: null,
+          category,
+          assigneeId: effectiveAssigneeId,
+          priority,
+          plannedHours: Number(plannedHours) || 0,
+          plannedStart,
+          plannedEnd,
+          isPrivate,
+        };
+
+        const res = await apiFetch(`/api/tasks/${editingTask.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to save task');
+        }
+
+        showToast('success', 'General task updated.');
+        setShowModal(false);
+        invalidateTaskQueries(queryClient, currentUser?.id);
+      } catch (err: any) {
+        showToast('error', err?.message || 'Failed to save task');
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
-    if (plannedEnd < plannedStart) {
-      showToast('error', 'Due date cannot be earlier than start date.');
-      return;
-    }
-    const effectiveAssigneeId = isPrivate ? currentUser?.id || '' : assigneeId;
-    if (!effectiveAssigneeId) {
-      showToast('error', 'Please select an assignee for this task.');
-      return;
+
+    // Create mode (1 to 25 rows)
+    for (let i = 0; i < taskRows.length; i++) {
+      const row = taskRows[i];
+      const prefix = taskRows.length > 1 ? `Task #${i + 1}: ` : '';
+      if (!row.title.trim()) {
+        showToast('error', `${prefix}Task title is required.`);
+        return;
+      }
+      if (row.plannedEnd < row.plannedStart) {
+        showToast('error', `${prefix}Due date cannot be earlier than start date.`);
+        return;
+      }
+      const effectiveAssigneeId = row.isPrivate ? currentUser?.id || '' : row.assigneeId;
+      if (!effectiveAssigneeId) {
+        showToast('error', `${prefix}Please select an assignee for this task.`);
+        return;
+      }
     }
 
     try {
       setSubmitting(true);
-      const payload = {
-        title: title.trim(),
-        description: description.trim() || null,
-        phaseId: null,
-        category,
-        assigneeId: effectiveAssigneeId,
-        priority,
-        plannedHours: Number(plannedHours) || 0,
-        plannedStart,
-        plannedEnd,
-        isPrivate,
-      };
+      let createdCount = 0;
+      const remainingRows: GeneralTaskRow[] = [];
 
-      const res = editingTask
-        ? await apiFetch(`/api/tasks/${editingTask.id}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          })
-        : await apiFetch('/api/tasks', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          });
+      for (const row of taskRows) {
+        const effectiveAssigneeId = row.isPrivate ? currentUser?.id || '' : row.assigneeId;
+        const payload = {
+          title: row.title.trim(),
+          description: row.description.trim() || null,
+          phaseId: null,
+          category: row.category,
+          assigneeId: effectiveAssigneeId,
+          priority: row.priority,
+          plannedHours: Number(row.plannedHours) || 0,
+          plannedStart: row.plannedStart,
+          plannedEnd: row.plannedEnd,
+          isPrivate: row.isPrivate,
+        };
 
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to save task');
+        const res = await apiFetch('/api/tasks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          remainingRows.push(row);
+          if (remainingRows.length === 1) {
+            showToast('error', data.error || `Failed to create "${row.title.trim()}".`);
+          }
+        } else {
+          createdCount += 1;
+        }
       }
 
-      showToast('success', editingTask ? 'General task updated.' : 'General task created.');
+      if (createdCount > 0) {
+        invalidateTaskQueries(queryClient, currentUser?.id);
+      }
+
+      if (remainingRows.length > 0) {
+        setTaskRows(remainingRows);
+        return;
+      }
+
+      showToast(
+        'success',
+        createdCount === 1 ? 'General task created.' : `${createdCount} general tasks created.`
+      );
       setShowModal(false);
-      invalidateTaskQueries(queryClient, currentUser?.id);
     } catch (err: any) {
       showToast('error', err?.message || 'Failed to save task');
     } finally {
@@ -652,130 +748,325 @@ export const GeneralTasksView: React.FC = () => {
             </div>
 
             <form onSubmit={handleSaveTask} className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
-              <div>
-                <label className="block text-xs font-semibold text-ink mb-1.5">Title *</label>
-                <input
-                  type="text"
-                  required
-                  maxLength={120}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g., Weekly Scrum Sync Preparation"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink placeholder:text-muted focus:outline-hidden focus:border-brand"
-                />
-              </div>
+              {editingTask ? (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-ink mb-1.5">Title *</label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={120}
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="e.g., Weekly Scrum Sync Preparation"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink placeholder:text-muted focus:outline-hidden focus:border-brand"
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-ink mb-1.5">Description</label>
-                <textarea
-                  rows={3}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Add context, checklist notes, or coordination details..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink placeholder:text-muted focus:outline-hidden focus:border-brand resize-none"
-                />
-              </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-ink mb-1.5">Description</label>
+                    <textarea
+                      rows={3}
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      placeholder="Add context, checklist notes, or coordination details..."
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink placeholder:text-muted focus:outline-hidden focus:border-brand resize-none"
+                    />
+                  </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-ink mb-1.5">Category</label>
-                  <SoftSelect
-                    value={category}
-                    onChange={(val) => setCategory(val)}
-                    options={GENERAL_CATEGORIES.map((c) => ({ value: c, label: c }))}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-ink mb-1.5">Priority</label>
-                  <SoftSelect
-                    value={priority}
-                    onChange={(val) => setPriority(val as TaskPriority)}
-                    options={[
-                      { value: 'Low', label: 'Low' },
-                      { value: 'Normal', label: 'Normal' },
-                      { value: 'High', label: 'High' },
-                    ]}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-ink mb-1.5">
-                    Assignee <span className="text-red-500">*</span>
-                  </label>
-                  <SoftSelect
-                    value={isPrivate ? currentUser?.id || '' : assigneeId}
-                    disabled={isPrivate}
-                    onChange={(val) => setAssigneeId(val)}
-                    options={[
-                      ...(!assigneeId ? [{ value: '', label: 'Select assignee...' }] : []),
-                      ...assignableUsers.map((u: any) => ({
-                        value: u.id,
-                        label: u.name,
-                      })),
-                    ]}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-ink mb-1.5">Planned Hours</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={999}
-                    value={plannedHours}
-                    onChange={(e) => setPlannedHours(Math.max(0, Number(e.target.value)))}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink focus:outline-hidden focus:border-brand"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-ink mb-1.5">Start Date</label>
-                  <input
-                    type="date"
-                    value={plannedStart}
-                    onChange={(e) => setPlannedStart(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink focus:outline-hidden focus:border-brand"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-ink mb-1.5">Due Date</label>
-                  <input
-                    type="date"
-                    value={plannedEnd}
-                    onChange={(e) => setPlannedEnd(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink focus:outline-hidden focus:border-brand"
-                  />
-                </div>
-              </div>
-
-              {/* Private Task Toggle (self-task only) */}
-              {(!editingTask || editingTask.createdById === currentUser?.id) && (
-                <label className="flex items-center justify-between p-3 rounded-xl bg-surface-subtle border border-line cursor-pointer">
-                  <div className="flex items-center gap-2.5">
-                    <Lock className="w-4 h-4 text-accent" />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <p className="text-xs font-semibold text-ink">Private Task</p>
-                      <p className="text-[11px] text-muted">Visible strictly to you only</p>
+                      <label className="block text-xs font-semibold text-ink mb-1.5">Category</label>
+                      <SoftSelect
+                        value={category}
+                        onChange={(val) => setCategory(val)}
+                        options={GENERAL_CATEGORIES.map((c) => ({ value: c, label: c }))}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-ink mb-1.5">Priority</label>
+                      <SoftSelect
+                        value={priority}
+                        onChange={(val) => setPriority(val as TaskPriority)}
+                        options={[
+                          { value: 'Low', label: 'Low' },
+                          { value: 'Normal', label: 'Normal' },
+                          { value: 'High', label: 'High' },
+                        ]}
+                      />
                     </div>
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={isPrivate}
-                    onChange={(e) => {
-                      setIsPrivate(e.target.checked);
-                      if (e.target.checked && currentUser?.id) {
-                        setAssigneeId(currentUser.id);
-                      }
-                    }}
-                    className="w-4 h-4 accent-[var(--theme-brand)] cursor-pointer"
-                  />
-                </label>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-ink mb-1.5">
+                        Assignee <span className="text-red-500">*</span>
+                      </label>
+                      <SoftSelect
+                        value={isPrivate ? currentUser?.id || '' : assigneeId}
+                        disabled={isPrivate}
+                        onChange={(val) => setAssigneeId(val)}
+                        options={[
+                          ...(!assigneeId ? [{ value: '', label: 'Select assignee...' }] : []),
+                          ...assignableUsers.map((u: any) => ({
+                            value: u.id,
+                            label: u.name,
+                          })),
+                        ]}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-ink mb-1.5">Planned Hours</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={999}
+                        value={plannedHours}
+                        onChange={(e) => setPlannedHours(Math.max(0, Number(e.target.value)))}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink focus:outline-hidden focus:border-brand"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-ink mb-1.5">Start Date</label>
+                      <input
+                        type="date"
+                        value={plannedStart}
+                        onChange={(e) => setPlannedStart(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink focus:outline-hidden focus:border-brand"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-ink mb-1.5">Due Date</label>
+                      <input
+                        type="date"
+                        value={plannedEnd}
+                        onChange={(e) => setPlannedEnd(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink focus:outline-hidden focus:border-brand"
+                      />
+                    </div>
+                  </div>
+
+                  {editingTask.createdById === currentUser?.id && (
+                    <label className="flex items-center justify-between p-3 rounded-xl bg-surface-subtle border border-line cursor-pointer">
+                      <div className="flex items-center gap-2.5">
+                        <Lock className="w-4 h-4 text-accent" />
+                        <div>
+                          <p className="text-xs font-semibold text-ink">Private Task</p>
+                          <p className="text-[11px] text-muted">Visible strictly to you only</p>
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={isPrivate}
+                        onChange={(e) => {
+                          setIsPrivate(e.target.checked);
+                          if (e.target.checked && currentUser?.id) {
+                            setAssigneeId(currentUser.id);
+                          }
+                        }}
+                        className="w-4 h-4 accent-[var(--theme-brand)] cursor-pointer"
+                      />
+                    </label>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="space-y-4">
+                    {taskRows.map((row, idx) => {
+                      const updateRow = (patch: Partial<GeneralTaskRow>) => {
+                        setTaskRows((rows) =>
+                          rows.map((r) => (r.key === row.key ? { ...r, ...patch } : r))
+                        );
+                      };
+                      return (
+                        <div
+                          key={row.key}
+                          className={
+                            taskRows.length > 1
+                              ? 'p-3.5 rounded-2xl bg-surface-subtle/40 border border-line space-y-3.5'
+                              : 'space-y-4'
+                          }
+                        >
+                          {taskRows.length > 1 && (
+                            <div className="flex items-center justify-between pb-1 border-b border-line/70">
+                              <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
+                                Task #{idx + 1}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setTaskRows((rows) => rows.filter((r) => r.key !== row.key))
+                                }
+                                className="p-1 rounded-lg text-muted hover:text-rose-600 hover:bg-rose-500/10 cursor-pointer transition-colors"
+                                title="Remove task row"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+
+                          <div>
+                            <label className="block text-xs font-semibold text-ink mb-1.5">Title *</label>
+                            <input
+                              type="text"
+                              required
+                              maxLength={120}
+                              value={row.title}
+                              onChange={(e) => updateRow({ title: e.target.value })}
+                              placeholder="e.g., Weekly Scrum Sync Preparation"
+                              className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink placeholder:text-muted focus:outline-hidden focus:border-brand"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-semibold text-ink mb-1.5">Description</label>
+                            <textarea
+                              rows={taskRows.length > 1 ? 2 : 3}
+                              value={row.description}
+                              onChange={(e) => updateRow({ description: e.target.value })}
+                              placeholder="Add context, checklist notes, or coordination details..."
+                              className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink placeholder:text-muted focus:outline-hidden focus:border-brand resize-none"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-xs font-semibold text-ink mb-1.5">Category</label>
+                              <SoftSelect
+                                value={row.category}
+                                onChange={(val) => updateRow({ category: val })}
+                                options={GENERAL_CATEGORIES.map((c) => ({ value: c, label: c }))}
+                              />
+                            </div>
+
+                            <div>
+                              <label className="block text-xs font-semibold text-ink mb-1.5">Priority</label>
+                              <SoftSelect
+                                value={row.priority}
+                                onChange={(val) => updateRow({ priority: val as TaskPriority })}
+                                options={[
+                                  { value: 'Low', label: 'Low' },
+                                  { value: 'Normal', label: 'Normal' },
+                                  { value: 'High', label: 'High' },
+                                ]}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-xs font-semibold text-ink mb-1.5">
+                                Assignee <span className="text-red-500">*</span>
+                              </label>
+                              <SoftSelect
+                                value={row.isPrivate ? currentUser?.id || '' : row.assigneeId}
+                                disabled={row.isPrivate}
+                                onChange={(val) => updateRow({ assigneeId: val })}
+                                options={[
+                                  ...(!row.assigneeId ? [{ value: '', label: 'Select assignee...' }] : []),
+                                  ...assignableUsers.map((u: any) => ({
+                                    value: u.id,
+                                    label: u.name,
+                                  })),
+                                ]}
+                              />
+                            </div>
+
+                            <div>
+                              <label className="block text-xs font-semibold text-ink mb-1.5">Planned Hours</label>
+                              <input
+                                type="number"
+                                min={0}
+                                max={999}
+                                value={row.plannedHours}
+                                onChange={(e) =>
+                                  updateRow({ plannedHours: Math.max(0, Number(e.target.value)) })
+                                }
+                                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink focus:outline-hidden focus:border-brand"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-xs font-semibold text-ink mb-1.5">Start Date</label>
+                              <input
+                                type="date"
+                                value={row.plannedStart}
+                                onChange={(e) => updateRow({ plannedStart: e.target.value })}
+                                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink focus:outline-hidden focus:border-brand"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="block text-xs font-semibold text-ink mb-1.5">Due Date</label>
+                              <input
+                                type="date"
+                                value={row.plannedEnd}
+                                onChange={(e) => updateRow({ plannedEnd: e.target.value })}
+                                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink focus:outline-hidden focus:border-brand"
+                              />
+                            </div>
+                          </div>
+
+                          <label className="flex items-center justify-between p-3 rounded-xl bg-surface-subtle border border-line cursor-pointer">
+                            <div className="flex items-center gap-2.5">
+                              <Lock className="w-4 h-4 text-accent" />
+                              <div>
+                                <p className="text-xs font-semibold text-ink">Private Task</p>
+                                <p className="text-[11px] text-muted">Visible strictly to you only</p>
+                              </div>
+                            </div>
+                            <input
+                              type="checkbox"
+                              checked={row.isPrivate}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                updateRow({
+                                  isPrivate: checked,
+                                  assigneeId:
+                                    checked && currentUser?.id ? currentUser.id : row.assigneeId,
+                                });
+                              }}
+                              className="w-4 h-4 accent-[var(--theme-brand)] cursor-pointer"
+                            />
+                          </label>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {taskRows.length < 25 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const prev = taskRows[taskRows.length - 1];
+                        setTaskRows((rows) => [
+                          ...rows,
+                          createEmptyGeneralRow({
+                            category: prev?.category || 'General',
+                            priority: prev?.priority || 'Normal',
+                            assigneeId: prev?.assigneeId || currentUser?.id || '',
+                            plannedHours: prev?.plannedHours ?? 2,
+                            plannedStart: prev?.plannedStart || new Date().toISOString().slice(0, 10),
+                            plannedEnd: prev?.plannedEnd || new Date().toISOString().slice(0, 10),
+                            isPrivate: prev?.isPrivate ?? false,
+                          }),
+                        ]);
+                      }}
+                      className="w-full py-2.5 px-4 rounded-xl border border-dashed border-line-strong bg-surface-subtle hover:bg-surface-hover text-xs font-semibold text-ink flex items-center justify-center gap-1.5 cursor-pointer min-h-[42px]"
+                    >
+                      <Plus className="w-4 h-4 text-accent" />
+                      <span>Add Another Task ({taskRows.length}/25)</span>
+                    </button>
+                  )}
+                </>
               )}
 
               <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-line">
@@ -792,7 +1083,11 @@ export const GeneralTasksView: React.FC = () => {
                   className="crest-btn-primary w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 min-h-[44px]"
                 >
                   {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  {editingTask ? 'Save Changes' : 'Create Task'}
+                  {editingTask
+                    ? 'Save Changes'
+                    : taskRows.length > 1
+                      ? `Create ${taskRows.length} Tasks`
+                      : 'Create Task'}
                 </button>
               </div>
             </form>
