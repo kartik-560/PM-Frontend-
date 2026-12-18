@@ -1,13 +1,17 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
   Check,
   Loader2,
   Phone,
   PhoneCall,
+  PhoneMissed,
+  PhoneOff,
   RefreshCw,
   Search,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -25,8 +29,118 @@ function getInitials(name?: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
+interface CallHistoryParticipant {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  role: string;
+  deletedAt: string | null;
+  direction: string;
+  outcome: string;
+}
+
+interface CallHistoryItem {
+  id: string;
+  callId: string;
+  type: 'DIRECT' | 'GROUP';
+  groupName: string | null;
+  status: string;
+  startedAt: string;
+  connectedAt: string | null;
+  endedAt: string | null;
+  durationSec: number;
+  myDirection: 'OUTGOING' | 'INCOMING';
+  myOutcome: string;
+  invitedAt: string;
+  otherParticipants: CallHistoryParticipant[];
+}
+
+function formatCallDuration(sec: number): string {
+  if (!sec || sec <= 0) return '';
+  if (sec < 60) return `${sec}s`;
+  const hours = Math.floor(sec / 3600);
+  const mins = Math.floor((sec % 3600) / 60);
+  const rem = sec % 60;
+  if (hours === 0) {
+    return rem > 0 ? `${mins}m ${rem}s` : `${mins}m`;
+  }
+  const parts = [`${hours}h`];
+  if (mins > 0) parts.push(`${mins}m`);
+  if (rem > 0) parts.push(`${rem}s`);
+  return parts.join(' ');
+}
+
+function formatHistoryTimestamp(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const now = new Date();
+  const sameYear = d.getFullYear() === now.getFullYear();
+  return d.toLocaleString([], {
+    day: '2-digit',
+    month: 'short',
+    ...(sameYear ? {} : { year: 'numeric' }),
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+function getCallOutcomeMeta(item: CallHistoryItem): {
+  label: string;
+  icon: React.ReactNode;
+  badgeClass: string;
+} {
+  if (item.myOutcome === 'MISSED') {
+    return {
+      label: 'Missed',
+      icon: <PhoneMissed className="w-3.5 h-3.5" />,
+      badgeClass: 'bg-danger-soft text-danger',
+    };
+  }
+  if (item.myOutcome === 'DECLINED') {
+    return {
+      label: 'Declined',
+      icon: <PhoneOff className="w-3.5 h-3.5" />,
+      badgeClass: 'bg-danger-soft text-danger',
+    };
+  }
+  if (item.myOutcome === 'BUSY') {
+    return {
+      label: 'Busy',
+      icon: <PhoneOff className="w-3.5 h-3.5" />,
+      badgeClass: 'bg-amber-500/15 text-amber-600',
+    };
+  }
+  if (item.myOutcome === 'CANCELLED') {
+    return {
+      label: 'Cancelled',
+      icon: <ArrowUpRight className="w-3.5 h-3.5" />,
+      badgeClass: 'bg-surface-subtle text-muted',
+    };
+  }
+  if (item.myOutcome === 'INTERRUPTED') {
+    return {
+      label: 'Interrupted',
+      icon: <AlertTriangle className="w-3.5 h-3.5" />,
+      badgeClass: 'bg-amber-500/15 text-amber-600',
+    };
+  }
+  if (item.myDirection === 'OUTGOING') {
+    return {
+      label: 'Outgoing',
+      icon: <ArrowUpRight className="w-3.5 h-3.5" />,
+      badgeClass: 'bg-brand/10 text-brand',
+    };
+  }
+  return {
+    label: 'Incoming',
+    icon: <ArrowDownLeft className="w-3.5 h-3.5" />,
+    badgeClass: 'bg-emerald-500/10 text-emerald-600',
+  };
+}
+
 export const CallsView: React.FC = () => {
-  const { callStatus, recentCalls, startCompanyCall } = useCall();
+  const { callStatus, historyVersion, startCompanyCall } = useCall();
   const [members, setMembers] = useState<CallDirectoryMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -50,6 +164,18 @@ export const CallsView: React.FC = () => {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedNamesMap, setSelectedNamesMap] = useState<Record<string, string>>({});
   const [groupTitle, setGroupTitle] = useState('');
+
+  // Persistent Call History state
+  const [historyFilter, setHistoryFilter] = useState<'all' | 'missed'>('all');
+  const [historyItems, setHistoryItems] = useState<CallHistoryItem[]>([]);
+  const [historyNextCursor, setHistoryNextCursor] = useState<string | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [showClearModal, setShowClearModal] = useState(false);
+  const [clearingHistory, setClearingHistory] = useState(false);
+  const [deletingCallIds, setDeletingCallIds] = useState<Record<string, boolean>>({});
+  const prevCallStatusRef = useRef(callStatus);
 
   const loadDirectory = useCallback(
     async (isRefresh = false) => {
@@ -97,6 +223,114 @@ export const CallsView: React.FC = () => {
   useEffect(() => {
     void loadDirectory(false);
   }, [loadDirectory]);
+
+  const loadHistory = useCallback(
+    async (opts?: { cursor?: string | null; append?: boolean; silent?: boolean }) => {
+      const append = Boolean(opts?.append);
+      if (append) {
+        setHistoryLoadingMore(true);
+      } else if (!opts?.silent) {
+        setHistoryLoading(true);
+      }
+      setHistoryError(null);
+      try {
+        const params = new URLSearchParams({
+          filter: historyFilter,
+          limit: '20',
+        });
+        if (opts?.cursor) {
+          params.set('cursor', opts.cursor);
+        }
+        const res = await apiFetch(callApiUrl(`/api/calls/history?${params.toString()}`));
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to load call history');
+        }
+        const items: CallHistoryItem[] = Array.isArray(data.items) ? data.items : [];
+        setHistoryItems((prev) => (append ? [...prev, ...items] : items));
+        setHistoryNextCursor(data.nextCursor || null);
+      } catch (err: any) {
+        setHistoryError(err?.message || 'Failed to load call history');
+      } finally {
+        setHistoryLoading(false);
+        setHistoryLoadingMore(false);
+      }
+    },
+    [historyFilter]
+  );
+
+  useEffect(() => {
+    void loadHistory();
+  }, [loadHistory]);
+
+  useEffect(() => {
+    if (historyVersion === 0) return;
+    const timer = window.setTimeout(() => {
+      void loadHistory({ silent: true });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [historyVersion, loadHistory]);
+
+  useEffect(() => {
+    if (prevCallStatusRef.current !== 'idle' && callStatus === 'idle') {
+      const timer = window.setTimeout(() => {
+        void loadHistory({ silent: true });
+      }, 350);
+      prevCallStatusRef.current = callStatus;
+      return () => window.clearTimeout(timer);
+    }
+    prevCallStatusRef.current = callStatus;
+  }, [callStatus, loadHistory]);
+
+  const handleDeleteHistoryItem = async (item: CallHistoryItem) => {
+    if (item.status === 'RINGING' || item.status === 'ACTIVE') return;
+    const snapshot = historyItems;
+    setDeletingCallIds((prev) => ({ ...prev, [item.callId]: true }));
+    setHistoryItems((prev) => prev.filter((x) => x.callId !== item.callId));
+    setHistoryError(null);
+    try {
+      const res = await apiFetch(callApiUrl(`/api/calls/history/${item.callId}`), {
+        method: 'DELETE',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to delete call history entry');
+      }
+    } catch (err: any) {
+      setHistoryItems(snapshot);
+      setHistoryError(err?.message || 'Failed to delete call history entry');
+    } finally {
+      setDeletingCallIds((prev) => {
+        const next = { ...prev };
+        delete next[item.callId];
+        return next;
+      });
+    }
+  };
+
+  const handleClearHistory = async () => {
+    if (clearingHistory) return;
+    setClearingHistory(true);
+    setHistoryError(null);
+    try {
+      const res = await apiFetch(callApiUrl('/api/calls/history'), {
+        method: 'DELETE',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to clear call history');
+      }
+      setHistoryItems((prev) =>
+        prev.filter((item) => item.status === 'RINGING' || item.status === 'ACTIVE')
+      );
+      setHistoryNextCursor(null);
+      setShowClearModal(false);
+    } catch (err: any) {
+      setHistoryError(err?.message || 'Failed to clear call history');
+    } finally {
+      setClearingHistory(false);
+    }
+  };
 
   const isBusyCalling = callStatus !== 'idle';
 
@@ -480,79 +714,233 @@ export const CallsView: React.FC = () => {
           </div>
         </div>
 
-        {/* Recent Calls (Session Log) */}
+        {/* Persistent Call History */}
         <div className="space-y-3">
           <div className="bg-surface border border-line rounded-2xl overflow-hidden">
-            <div className="px-4 py-3 border-b border-line bg-surface-subtle/60 flex items-center justify-between">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-muted">
-                Recent Calls (Session)
-              </h2>
-              <span className="text-[11px] font-semibold text-muted tabular-nums">
-                {recentCalls.length}
-              </span>
+            <div className="px-4 py-3 border-b border-line bg-surface-subtle/60 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-muted">
+                  Call History
+                </h2>
+                {historyItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowClearModal(true)}
+                    className="text-[11px] font-semibold text-danger hover:underline cursor-pointer"
+                  >
+                    Clear History
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                {(['all', 'missed'] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setHistoryFilter(tab)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                      historyFilter === tab
+                        ? 'bg-brand text-[var(--theme-on-brand)] border-brand'
+                        : 'bg-surface border-line text-muted hover:text-ink hover:bg-surface-hover'
+                    }`}
+                  >
+                    {tab === 'all' ? 'All' : 'Missed'}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {recentCalls.length === 0 ? (
+            {historyError && (
+              <div className="px-4 py-2.5 bg-danger-soft border-b border-danger/30 text-[11px] text-danger flex items-center justify-between gap-2">
+                <span>{historyError}</span>
+                <button
+                  type="button"
+                  onClick={() => setHistoryError(null)}
+                  className="text-danger hover:opacity-80 cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {historyLoading ? (
+              <div className="p-6 flex items-center justify-center gap-2 text-xs text-muted">
+                <Loader2 className="w-4 h-4 animate-spin text-accent" />
+                <span>Loading call history...</span>
+              </div>
+            ) : historyItems.length === 0 ? (
               <div className="p-6 text-center text-xs text-muted">
-                Calls you make or receive during this session will appear here for quick callback.
+                {historyFilter === 'missed'
+                  ? 'No missed or declined calls.'
+                  : 'Your recent direct and group calls will appear here.'}
               </div>
             ) : (
               <div className="divide-y divide-line">
-                {recentCalls.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="px-4 py-3 flex items-center justify-between gap-2.5"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                          entry.direction === 'outgoing'
-                            ? 'bg-brand/10 text-brand'
-                            : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                        }`}
-                      >
-                        {entry.direction === 'outgoing' ? (
-                          <ArrowUpRight className="w-3.5 h-3.5" />
-                        ) : (
-                          <ArrowDownLeft className="w-3.5 h-3.5" />
+                {historyItems.map((item) => {
+                  const meta = getCallOutcomeMeta(item);
+                  const isActiveCall = item.status === 'RINGING' || item.status === 'ACTIVE';
+                  const activeTargets = item.otherParticipants.filter((p) => !p.deletedAt);
+                  const hasInactiveDirectUser =
+                    item.type === 'DIRECT' &&
+                    item.otherParticipants.length > 0 &&
+                    Boolean(item.otherParticipants[0].deletedAt);
+                  const displayName =
+                    item.type === 'GROUP'
+                      ? item.groupName ||
+                        (item.otherParticipants.length > 0
+                          ? item.otherParticipants.map((p) => p.name).join(', ')
+                          : 'Group Call')
+                      : item.otherParticipants[0]?.name || 'Team Member';
+                  const durationText = formatCallDuration(item.durationSec);
+                  const isDeletingThis = Boolean(deletingCallIds[item.callId]);
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="px-4 py-3 flex items-center justify-between gap-2.5 hover:bg-surface-hover/30 transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${meta.badgeClass}`}
+                          title={meta.label}
+                        >
+                          {meta.icon}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="text-xs font-semibold text-ink truncate">{displayName}</p>
+                            {item.type === 'GROUP' && (
+                              <span className="px-1.5 py-0.2 rounded-full text-[9px] font-semibold bg-surface-subtle border border-line text-muted shrink-0">
+                                Group
+                              </span>
+                            )}
+                            {hasInactiveDirectUser && (
+                              <span className="px-1.5 py-0.2 rounded-full text-[9px] font-semibold bg-surface-subtle border border-line text-muted shrink-0">
+                                Inactive
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-muted tabular-nums truncate">
+                            <span
+                              className={
+                                item.myOutcome === 'MISSED' || item.myOutcome === 'DECLINED'
+                                  ? 'text-danger font-semibold'
+                                  : 'font-medium'
+                              }
+                            >
+                              {meta.label}
+                            </span>
+                            {' · '}
+                            {formatHistoryTimestamp(item.invitedAt)}
+                            {durationText ? ` · ${durationText}` : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={isBusyCalling || activeTargets.length === 0}
+                          onClick={() =>
+                            void startCompanyCall(
+                              activeTargets.map((p) => p.id),
+                              displayName,
+                              item.type === 'GROUP' ? item.groupName || displayName : undefined
+                            )
+                          }
+                          title={
+                            activeTargets.length === 0
+                              ? 'User is inactive'
+                              : isBusyCalling
+                                ? 'Already in a call'
+                                : 'Call back'
+                          }
+                          className="px-2.5 py-1.5 rounded-lg bg-surface-subtle hover:bg-surface-hover border border-line text-[11px] font-semibold text-ink inline-flex items-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
+                        >
+                          <Phone className="w-3 h-3 text-brand" />
+                          <span>Call Back</span>
+                        </button>
+
+                        {!isActiveCall && (
+                          <button
+                            type="button"
+                            disabled={isDeletingThis}
+                            onClick={() => void handleDeleteHistoryItem(item)}
+                            title="Delete from my history"
+                            aria-label={`Delete ${displayName} call from history`}
+                            className="p-1.5 rounded-lg text-muted hover:text-danger hover:bg-danger-soft cursor-pointer disabled:opacity-45 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         )}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-ink truncate">{entry.label}</p>
-                        <p className="text-[10px] text-muted tabular-nums">
-                          {entry.type === 'group' ? 'Group' : 'Direct'} &middot;{' '}
-                          {new Date(entry.timestamp).toLocaleTimeString([], {
-                            hour: 'numeric',
-                            minute: '2-digit',
-                          })}
-                        </p>
                       </div>
                     </div>
+                  );
+                })}
+              </div>
+            )}
 
-                    {entry.targetUserIds.length > 0 && (
-                      <button
-                        type="button"
-                        disabled={isBusyCalling}
-                        onClick={() =>
-                          void startCompanyCall(
-                            entry.targetUserIds,
-                            entry.label,
-                            entry.type === 'group' ? entry.label : undefined
-                          )
-                        }
-                        className="shrink-0 px-2.5 py-1.5 rounded-lg bg-surface-subtle hover:bg-surface-hover border border-line text-[11px] font-semibold text-ink inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
-                      >
-                        <Phone className="w-3 h-3 text-brand" />
-                        <span>Call Back</span>
-                      </button>
-                    )}
-                  </div>
-                ))}
+            {historyNextCursor && (
+              <div className="p-3 border-t border-line bg-surface-subtle/40 text-center">
+                <button
+                  type="button"
+                  disabled={historyLoadingMore}
+                  onClick={() => void loadHistory({ cursor: historyNextCursor, append: true })}
+                  className="px-4 py-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-line text-xs font-semibold text-ink inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {historyLoadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />}
+                  <span>{historyLoadingMore ? 'Loading...' : 'Load more'}</span>
+                </button>
               </div>
             )}
           </div>
         </div>
       </div>
+
+      {/* Clear History Confirmation Modal */}
+      {showClearModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => !clearingHistory && setShowClearModal(false)}
+        >
+          <div
+            className="w-full max-w-md bg-surface border border-line rounded-2xl p-5 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-danger-soft text-danger shrink-0">
+                <Trash2 className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-ink">Clear Call History</h3>
+                <p className="text-xs text-muted mt-1 leading-relaxed">
+                  Clear call history from your view only? Other participants will still keep their history.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={clearingHistory}
+                onClick={() => setShowClearModal(false)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-surface-subtle hover:bg-surface-hover border border-line text-ink cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={clearingHistory}
+                onClick={() => void handleClearHistory()}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-danger text-white hover:opacity-90 flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {clearingHistory && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Clear History
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

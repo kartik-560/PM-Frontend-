@@ -82,6 +82,7 @@ interface StartCallInput {
 
 interface CallContextValue {
   callStatus: CallStatus;
+  historyVersion: number;
   activeCall: ActiveCallSession | null;
   incomingCall: IncomingCallSession | null;
   isMuted: boolean;
@@ -105,6 +106,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const { currentUser } = useAuth();
 
   const [callStatus, setCallStatus] = useState<CallStatus>('idle');
+  const [historyVersion, setHistoryVersion] = useState(0);
   const [activeCall, setActiveCall] = useState<ActiveCallSession | null>(null);
   const [incomingCall, setIncomingCall] = useState<IncomingCallSession | null>(null);
   const [isMuted, setIsMuted] = useState(false);
@@ -190,6 +192,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setActiveCall(null);
     setIncomingCall(null);
     setCallStatus('idle');
+    setHistoryVersion((v) => v + 1);
   }, [cleanupAgoraResources]);
 
   const mintAndJoinAgora = useCallback(
@@ -446,6 +449,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         stopAllCallSounds(false);
         setIncomingCall(null);
         setCallStatus('idle');
+    setHistoryVersion((v) => v + 1);
       }
     }, 52_000);
 
@@ -465,6 +469,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           stopAllCallSounds(false);
           setIncomingCall(null);
           setCallStatus('idle');
+    setHistoryVersion((v) => v + 1);
         }
       });
     };
@@ -509,6 +514,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (prev && prev.callId === payload.callId) {
           if (callStatusRef.current === 'ringing') {
             setCallStatus('idle');
+    setHistoryVersion((v) => v + 1);
           }
           return null;
         }
@@ -549,6 +555,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setIncomingCall((prev) => {
           if (prev && prev.callId === payload.callId) {
             setCallStatus('idle');
+    setHistoryVersion((v) => v + 1);
             return null;
           }
           return prev;
@@ -582,6 +589,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setIncomingCall((prev) => {
           if (prev && prev.callId === payload.callId) {
             setCallStatus('idle');
+    setHistoryVersion((v) => v + 1);
             return null;
           }
           return prev;
@@ -601,6 +609,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
             stopAllCallSounds(false);
             setIncomingCall(null);
             setCallStatus('idle');
+    setHistoryVersion((v) => v + 1);
           }
         });
       }
@@ -813,6 +822,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         stopAllCallSounds(true);
         setIncomingCall(null);
         setCallStatus('idle');
+    setHistoryVersion((v) => v + 1);
         return;
       }
 
@@ -899,6 +909,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     getSocket(currentUser.id).emit('call:reject', { callId: incomingCall.callId });
     setIncomingCall(null);
     setCallStatus('idle');
+    setHistoryVersion((v) => v + 1);
   }, [currentUser?.id, incomingCall]);
 
   // Handle Service Worker PUSH_CALL_ACTION messages & cold-launch pending incoming calls
@@ -1165,6 +1176,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <CallContext.Provider
       value={{
         callStatus,
+        historyVersion,
         activeCall,
         incomingCall,
         isMuted,

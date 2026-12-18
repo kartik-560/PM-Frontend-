@@ -338,11 +338,10 @@ export const SettingsView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setTheme('dark')}
-                  className={`text-left p-4 rounded-xl border transition-all cursor-pointer ${
-                    theme === 'dark'
-                      ? 'bg-surface-subtle border-brand ring-2 ring-brand/25'
-                      : 'bg-surface-subtle/50 border-line hover:bg-surface-hover'
-                  }`}
+                  className={`text-left p-4 rounded-xl border transition-all cursor-pointer ${theme === 'dark'
+                    ? 'bg-surface-subtle border-brand ring-2 ring-brand/25'
+                    : 'bg-surface-subtle/50 border-line hover:bg-surface-hover'
+                    }`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-3">
                     <div className="flex items-center gap-2">
@@ -365,11 +364,10 @@ export const SettingsView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setTheme('light')}
-                  className={`text-left p-4 rounded-xl border transition-all cursor-pointer ${
-                    theme === 'light'
-                      ? 'bg-surface-subtle border-brand ring-2 ring-brand/25'
-                      : 'bg-surface-subtle/50 border-line hover:bg-surface-hover'
-                  }`}
+                  className={`text-left p-4 rounded-xl border transition-all cursor-pointer ${theme === 'light'
+                    ? 'bg-surface-subtle border-brand ring-2 ring-brand/25'
+                    : 'bg-surface-subtle/50 border-line hover:bg-surface-hover'
+                    }`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-3">
                     <div className="flex items-center gap-2">
@@ -421,16 +419,14 @@ export const SettingsView: React.FC = () => {
                     role="switch"
                     aria-checked={emailAlerts}
                     onClick={() => setEmailAlerts((v) => !v)}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border transition-colors ${
-                      emailAlerts
-                        ? 'bg-brand border-[#C22B69]'
-                        : 'bg-surface-subtle border-line'
-                    }`}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border transition-colors ${emailAlerts
+                      ? 'bg-brand border-[#C22B69]'
+                      : 'bg-surface-subtle border-line'
+                      }`}
                   >
                     <span
-                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                        emailAlerts ? 'translate-x-5' : 'translate-x-0'
-                      }`}
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${emailAlerts ? 'translate-x-5' : 'translate-x-0'
+                        }`}
                     />
                   </button>
                 </div>
@@ -450,16 +446,14 @@ export const SettingsView: React.FC = () => {
                     role="switch"
                     aria-checked={pushAlerts}
                     onClick={() => setPushAlerts((v) => !v)}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border transition-colors ${
-                      pushAlerts
-                        ? 'bg-brand border-[#C22B69]'
-                        : 'bg-surface-subtle border-line'
-                    }`}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border transition-colors ${pushAlerts
+                      ? 'bg-brand border-[#C22B69]'
+                      : 'bg-surface-subtle border-line'
+                      }`}
                   >
                     <span
-                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                        pushAlerts ? 'translate-x-5' : 'translate-x-0'
-                      }`}
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${pushAlerts ? 'translate-x-5' : 'translate-x-0'
+                        }`}
                     />
                   </button>
                 </div>
@@ -474,22 +468,20 @@ export const SettingsView: React.FC = () => {
                         <p className="text-sm font-medium text-ink">Desktop Push Notifications</p>
                         {desktopPush?.subscribed ? (
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                              theme === 'light'
-                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                                : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                            }`}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${theme === 'light'
+                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                              : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                              }`}
                           >
                             Active
                           </span>
                         ) : (desktopPush?.accountEnabled || currentUser?.desktopPushEnabled) &&
                           desktopPush?.permission !== 'denied' ? (
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                              theme === 'light'
-                                ? 'bg-amber-100 text-amber-900 border-amber-300'
-                                : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                            }`}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${theme === 'light'
+                              ? 'bg-amber-100 text-amber-900f border-amber-300'
+                              : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                              }`}
                           >
                             Enabled in account — click to activate on this browser
                           </span>
@@ -518,18 +510,16 @@ export const SettingsView: React.FC = () => {
                         desktopPush?.permission === 'denied'
                       }
                       onClick={handleToggleDesktopPush}
-                      className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
-                        (desktopPush?.subscribed ?? currentUser?.desktopPushEnabled)
-                          ? 'bg-brand border-[#C22B69]'
-                          : 'bg-surface-subtle border-line'
-                      }`}
+                      className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${(desktopPush?.subscribed ?? currentUser?.desktopPushEnabled)
+                        ? 'bg-brand border-[#C22B69]'
+                        : 'bg-surface-subtle border-line'
+                        }`}
                     >
                       <span
-                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                          (desktopPush?.subscribed ?? currentUser?.desktopPushEnabled)
-                            ? 'translate-x-5'
-                            : 'translate-x-0'
-                        }`}
+                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${(desktopPush?.subscribed ?? currentUser?.desktopPushEnabled)
+                          ? 'translate-x-5'
+                          : 'translate-x-0'
+                          }`}
                       />
                     </button>
                   </div>
@@ -557,15 +547,14 @@ export const SettingsView: React.FC = () => {
 
                   {pushFeedback && (
                     <div
-                      className={`px-3.5 py-2.5 rounded-xl border text-xs font-medium flex items-center gap-2 ${
-                        pushFeedback.type === 'success'
-                          ? theme === 'light'
-                            ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                            : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                          : theme === 'light'
-                            ? 'bg-red-50 border-red-300 text-red-800'
-                            : 'bg-red-500/10 border-red-500/30 text-red-300'
-                      }`}
+                      className={`px-3.5 py-2.5 rounded-xl border text-xs font-medium flex items-center gap-2 ${pushFeedback.type === 'success'
+                        ? theme === 'light'
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                          : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                        : theme === 'light'
+                          ? 'bg-red-50 border-red-300 text-red-800'
+                          : 'bg-red-500/10 border-red-500/30 text-red-300'
+                        }`}
                     >
                       {pushFeedback.type === 'success' ? (
                         <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -580,11 +569,10 @@ export const SettingsView: React.FC = () => {
                 <div className="pt-2 flex flex-wrap items-center justify-end gap-3">
                   {savedNotice && (
                     <span
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold ${
-                        theme === 'light'
-                          ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
-                          : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
-                      }`}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold ${theme === 'light'
+                        ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                        : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                        }`}
                     >
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                       Preferences saved
@@ -634,9 +622,8 @@ export const SettingsView: React.FC = () => {
                     Access Enforcement
                   </span>
                   <p
-                    className={`mt-1 text-xs font-semibold ${
-                      theme === 'light' ? 'text-emerald-700' : 'text-emerald-300'
-                    }`}
+                    className={`mt-1 text-xs font-semibold ${theme === 'light' ? 'text-emerald-700' : 'text-emerald-300'
+                      }`}
                   >
                     Server-Verified HTTP-Only JWT
                   </p>
@@ -670,15 +657,14 @@ export const SettingsView: React.FC = () => {
             <div className="crest-surface rounded-xl p-6 space-y-5">
               {pwFeedback && (
                 <div
-                  className={`flex items-start gap-2.5 px-4 py-3 rounded-xl border text-xs font-medium ${
-                    pwFeedback.type === 'success'
-                      ? theme === 'light'
-                        ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                        : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                      : theme === 'light'
-                        ? 'bg-rose-50 border-rose-300 text-rose-800'
-                        : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
-                  }`}
+                  className={`flex items-start gap-2.5 px-4 py-3 rounded-xl border text-xs font-medium ${pwFeedback.type === 'success'
+                    ? theme === 'light'
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                      : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                    : theme === 'light'
+                      ? 'bg-rose-50 border-rose-300 text-rose-800'
+                      : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                    }`}
                 >
                   {pwFeedback.type === 'success' ? (
                     <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
@@ -795,15 +781,14 @@ export const SettingsView: React.FC = () => {
                         Password Strength
                       </span>
                       <span
-                        className={`font-semibold ${
-                          passwordState.allSatisfied
-                            ? theme === 'light'
-                              ? 'text-emerald-700'
-                              : 'text-emerald-300'
-                            : theme === 'light'
-                              ? 'text-brand'
-                              : 'text-accent'
-                        }`}
+                        className={`font-semibold ${passwordState.allSatisfied
+                          ? theme === 'light'
+                            ? 'text-emerald-700'
+                            : 'text-emerald-300'
+                          : theme === 'light'
+                            ? 'text-brand'
+                            : 'text-accent'
+                          }`}
                       >
                         {passwordState.strengthLabel}
                       </span>
@@ -812,22 +797,20 @@ export const SettingsView: React.FC = () => {
                       {passwordState.rules.map((r) => (
                         <div
                           key={r.id}
-                          className={`flex items-center gap-1.5 text-[11px] ${
-                            r.satisfied
-                              ? theme === 'light'
-                                ? 'text-emerald-700'
-                                : 'text-emerald-300'
-                              : 'text-muted'
-                          }`}
+                          className={`flex items-center gap-1.5 text-[11px] ${r.satisfied
+                            ? theme === 'light'
+                              ? 'text-emerald-700'
+                              : 'text-emerald-300'
+                            : 'text-muted'
+                            }`}
                         >
                           <CheckCircle2
-                            className={`w-3.5 h-3.5 shrink-0 ${
-                              r.satisfied
-                                ? theme === 'light'
-                                  ? 'text-emerald-600'
-                                  : 'text-emerald-400'
-                                : 'text-muted/40'
-                            }`}
+                            className={`w-3.5 h-3.5 shrink-0 ${r.satisfied
+                              ? theme === 'light'
+                                ? 'text-emerald-600'
+                                : 'text-emerald-400'
+                              : 'text-muted/40'
+                              }`}
                           />
                           <span>{r.label}</span>
                         </div>
@@ -846,22 +829,20 @@ export const SettingsView: React.FC = () => {
                         <p className="text-sm font-medium text-ink">Desktop Push Notifications</p>
                         {desktopPush?.subscribed ? (
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                              theme === 'light'
-                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                                : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                            }`}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${theme === 'light'
+                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                              : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                              }`}
                           >
                             Active
                           </span>
                         ) : (desktopPush?.accountEnabled || currentUser?.desktopPushEnabled) &&
                           desktopPush?.permission !== 'denied' ? (
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                              theme === 'light'
-                                ? 'bg-amber-100 text-amber-900 border-amber-300'
-                                : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                            }`}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${theme === 'light'
+                              ? 'bg-amber-100 text-amber-900 border-amber-300'
+                              : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                              }`}
                           >
                             Enabled in account — click to activate on this browser
                           </span>
@@ -890,18 +871,16 @@ export const SettingsView: React.FC = () => {
                         desktopPush?.permission === 'denied'
                       }
                       onClick={handleToggleDesktopPush}
-                      className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
-                        (desktopPush?.subscribed ?? currentUser?.desktopPushEnabled)
-                          ? 'bg-brand border-[#C22B69]'
-                          : 'bg-surface-subtle border-line'
-                      }`}
+                      className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${(desktopPush?.subscribed ?? currentUser?.desktopPushEnabled)
+                        ? 'bg-brand border-[#C22B69]'
+                        : 'bg-surface-subtle border-line'
+                        }`}
                     >
                       <span
-                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                          (desktopPush?.subscribed ?? currentUser?.desktopPushEnabled)
-                            ? 'translate-x-5'
-                            : 'translate-x-0'
-                        }`}
+                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${(desktopPush?.subscribed ?? currentUser?.desktopPushEnabled)
+                          ? 'translate-x-5'
+                          : 'translate-x-0'
+                          }`}
                       />
                     </button>
                   </div>
@@ -929,15 +908,14 @@ export const SettingsView: React.FC = () => {
 
                   {pushFeedback && (
                     <div
-                      className={`px-3.5 py-2.5 rounded-xl border text-xs font-medium flex items-center gap-2 ${
-                        pushFeedback.type === 'success'
-                          ? theme === 'light'
-                            ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                            : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                          : theme === 'light'
-                            ? 'bg-red-50 border-red-300 text-red-800'
-                            : 'bg-red-500/10 border-red-500/30 text-red-300'
-                      }`}
+                      className={`px-3.5 py-2.5 rounded-xl border text-xs font-medium flex items-center gap-2 ${pushFeedback.type === 'success'
+                        ? theme === 'light'
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                          : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                        : theme === 'light'
+                          ? 'bg-red-50 border-red-300 text-red-800'
+                          : 'bg-red-500/10 border-red-500/30 text-red-300'
+                        }`}
                     >
                       {pushFeedback.type === 'success' ? (
                         <CheckCircle2 className="w-4 h-4 shrink-0" />
