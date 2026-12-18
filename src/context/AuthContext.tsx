@@ -37,6 +37,7 @@ interface AuthContextType {
   directory: User[];
   isLoading: boolean;
   isInitialLoading: boolean;
+  isLoggingOut: boolean;
   authNotice: string | null;
   clearAuthNotice: () => void;
   login: (credentials: {
@@ -73,6 +74,8 @@ interface AuthContextType {
   hasPermission: (key: string) => boolean;
   canAccessBudget: boolean;
   canManageOrgCalendar: boolean;
+  canAssignGeneralTasks: boolean;
+  canManageAllGeneralTasks: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -82,6 +85,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [directory, setDirectory] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const lastTenantIdentityRef = useRef<string | null>(null);
 
@@ -442,6 +446,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = async (): Promise<void> => {
     try {
+      setIsLoggingOut(true);
       setIsLoading(true);
       const endpoint = await cleanupDesktopPushOnLogout();
       await apiFetch('/api/auth/logout', {
@@ -454,6 +459,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally {
       resetSessionState();
       setIsLoading(false);
+      setIsLoggingOut(false);
     }
   };
 
@@ -485,6 +491,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
   const canAccessBudget = Boolean(!isSuperAdmin && (isUnrestricted || isExecutive || roleRank <= 2 || hasPermission('view_budget')));
   const canManageOrgCalendar = Boolean(!isSuperAdmin && (isUnrestricted || isExecutive || hasPermission('manage_calendar')));
+  const roleLower = String(currentUser?.role || '').trim().toLowerCase();
+  const canAssignGeneralTasks = Boolean(
+    !isSuperAdmin &&
+      (Boolean((currentUser as any)?.canAssignGeneralTasks) ||
+        isUnrestricted ||
+        hasPermission('assign_general_tasks') ||
+        isExecutive ||
+        roleLower === 'ceo' ||
+        roleLower === 'cto')
+  );
+  const canManageAllGeneralTasks = Boolean(
+    !isSuperAdmin &&
+      (Boolean((currentUser as any)?.canManageAllGeneralTasks) ||
+        isUnrestricted ||
+        isExecutive ||
+        roleLower === 'ceo')
+  );
 
   return (
     <AuthContext.Provider
@@ -493,6 +516,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         directory,
         isLoading,
         isInitialLoading,
+        isLoggingOut,
         authNotice,
         clearAuthNotice,
         login,
@@ -523,6 +547,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         hasPermission,
         canAccessBudget,
         canManageOrgCalendar,
+        canAssignGeneralTasks,
+        canManageAllGeneralTasks,
       }}
     >
       {children}

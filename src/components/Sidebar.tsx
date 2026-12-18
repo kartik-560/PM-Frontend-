@@ -10,6 +10,7 @@ import {
   IdCard,
   LayoutDashboard,
   LogOut,
+  Loader2,
   MessageSquare,
   Phone,
   Settings,
@@ -59,7 +60,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   mobileOpen = false,
   onCloseMobile,
 }) => {
-  const { currentUser, isSuperAdmin, company, hasPermission, logout } = useAuth();
+  const { currentUser, isSuperAdmin, company, hasPermission, logout, isLoggingOut } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [hoverExpanded, setHoverExpanded] = useState(false);
@@ -388,15 +389,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
               <button
                 type="button"
+                disabled={isLoggingOut}
                 onClick={async () => {
                   await logout();
                   handleNavigate('/login', isDrawer);
                 }}
                 title="Sign Out"
                 aria-label="Sign Out"
-                className="w-9 h-9 rounded-xl bg-surface-subtle hover:bg-surface-hover border border-line flex items-center justify-center text-muted hover:text-[#C8223A] cursor-pointer transition-colors"
+                className="w-9 h-9 rounded-xl bg-surface-subtle hover:bg-surface-hover border border-line flex items-center justify-center text-muted hover:text-[#C8223A] cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <LogOut className="w-4 h-4" />
+                {isLoggingOut ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <LogOut className="w-4 h-4" />
+                )}
               </button>
             </div>
           ) : (
@@ -444,15 +450,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </button>
                 <button
                   type="button"
+                  disabled={isLoggingOut}
                   onClick={async () => {
                     await logout();
                     handleNavigate('/login', isDrawer);
                   }}
                   title="Sign Out"
                   aria-label="Sign Out"
-                  className="p-2 rounded-lg text-muted hover:text-[#C8223A] hover:bg-surface-hover cursor-pointer transition-colors"
+                  className="p-2 rounded-lg text-muted hover:text-[#C8223A] hover:bg-surface-hover cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <LogOut className="w-4 h-4" />
+                  {isLoggingOut ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <LogOut className="w-4 h-4" />
+                  )}
                 </button>
               </div>
             </div>

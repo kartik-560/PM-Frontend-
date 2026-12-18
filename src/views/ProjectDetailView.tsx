@@ -3478,6 +3478,25 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                                   <span>
                                     Due: {new Date(task.plannedEnd).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                                   </span>
+                                  {task.createdAt && !Number.isNaN(new Date(task.createdAt).getTime()) && (
+                                    <>
+                                      <span>&bull;</span>
+                                      <span
+                                        className="whitespace-nowrap"
+                                        title={new Date(task.createdAt).toLocaleString()}
+                                      >
+                                        Added:{' '}
+                                        {new Date(task.createdAt).toLocaleString('en-US', {
+                                          month: 'short',
+                                          day: 'numeric',
+                                          year: 'numeric',
+                                          hour: 'numeric',
+                                          minute: '2-digit',
+                                          hour12: true,
+                                        })}
+                                      </span>
+                                    </>
+                                  )}
                                   {task.description && (
                                     <span
                                       className="inline-flex items-center gap-1 text-[11px] font-medium text-muted"

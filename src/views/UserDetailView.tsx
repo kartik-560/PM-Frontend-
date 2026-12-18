@@ -590,6 +590,11 @@ export const UserDetailView: React.FC = () => {
                                           Can add active users to projects they belong to (add-only)
                                         </span>
                                       )}
+                                      {item.key === 'assign_general_tasks' && (
+                                        <span className="block text-muted mb-0.5">
+                                          Allows creating and assigning standalone general tasks to any company member. Enabled by default for CEO &amp; CTO.
+                                        </span>
+                                      )}
                                       {item.isEnabled
                                         ? 'Enabled for this user'
                                         : 'Disabled (cannot perform this action)'}

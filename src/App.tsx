@@ -59,7 +59,13 @@ const tabToPath: Record<NavTab, string> = {
 };
 
 // ─── Loading Screen ──────────────────────────────────────────────────────────
-function LoadingScreen() {
+function LoadingScreen({
+  title = 'Loading workspace',
+  subtitle = 'Preparing your session...',
+}: {
+  title?: string;
+  subtitle?: string;
+} = {}) {
   return (
     <div
       role="status"
@@ -161,10 +167,10 @@ function LoadingScreen() {
         {/* Neutral Typography */}
         <div className="flex flex-col items-center gap-1 text-center">
           <p className="font-display text-sm font-medium tracking-wide text-ink/90">
-            Loading workspace
+            {title}
           </p>
           <p className="text-xs text-muted">
-            Preparing your session...
+            {subtitle}
           </p>
         </div>
       </div>
@@ -715,8 +721,19 @@ export default function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
+        <LogoutOverlay />
         <AppRoutes />
       </AuthProvider>
     </ThemeProvider>
+  );
+}
+
+function LogoutOverlay() {
+  const { isLoggingOut } = useAuth();
+  if (!isLoggingOut) return null;
+  return (
+    <div className="fixed inset-0 z-[9999] animate-in fade-in duration-150">
+      <LoadingScreen title="Signing out" subtitle="Closing your session securely..." />
+    </div>
   );
 }

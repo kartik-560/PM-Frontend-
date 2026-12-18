@@ -11,6 +11,7 @@ import {
   Download,
   IdCard,
   LogOut,
+  Loader2,
   Menu,
   Moon,
   PanelLeftClose,
@@ -74,7 +75,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   onToggleSidebar,
   onOpenMobileNav,
 }) => {
-  const { currentUser, logout, isLoading, isSuperAdmin, isExecutive, roleRank, company, hasPermission } = useAuth();
+  const { currentUser, logout, isLoading, isLoggingOut, isSuperAdmin, isExecutive, roleRank, company, hasPermission } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { standalone, iosSafari, canPromptInstall, triggerInstall } = usePwaInstall();
   const [showInstallHelp, setShowInstallHelp] = useState(false);
@@ -449,15 +450,25 @@ export const TopNav: React.FC<TopNavProps> = ({
                 <button
                   id="user-logout-btn-desktop"
                   type="button"
+                  disabled={isLoggingOut}
                   onClick={async () => {
                     setIsMenuOpen(false);
                     await logout();
                     navigate('/login');
                   }}
-                  className="w-full py-2.5 px-3 rounded-xl bg-danger-soft hover:opacity-90 text-danger text-xs font-semibold flex items-center justify-center gap-1.5 border border-danger/30 transition-colors cursor-pointer"
+                  className="w-full py-2.5 px-3 rounded-xl bg-danger-soft hover:opacity-90 text-danger text-xs font-semibold flex items-center justify-center gap-1.5 border border-danger/30 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <LogOut className="w-4 h-4" />
-                  Sign Out
+                  {isLoggingOut ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Signing out...
+                    </>
+                  ) : (
+                    <>
+                      <LogOut className="w-4 h-4" />
+                      Sign Out
+                    </>
+                  )}
                 </button>
               </div>
             )}
@@ -619,15 +630,25 @@ export const TopNav: React.FC<TopNavProps> = ({
               <button
                 id="user-logout-btn"
                 type="button"
+                disabled={isLoggingOut}
                 onClick={async () => {
                   setIsMenuOpen(false);
                   await logout();
                   navigate('/login');
                 }}
-                className="w-full py-3 px-4 rounded-xl bg-danger-soft text-danger text-sm font-bold flex items-center justify-center gap-2 border border-danger/30 cursor-pointer min-h-[44px]"
+                className="w-full py-3 px-4 rounded-xl bg-danger-soft text-danger text-sm font-bold flex items-center justify-center gap-2 border border-danger/30 cursor-pointer min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <LogOut className="w-4 h-4" />
-                Sign Out
+                {isLoggingOut ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Signing out...
+                  </>
+                ) : (
+                  <>
+                    <LogOut className="w-4 h-4" />
+                    Sign Out
+                  </>
+                )}
               </button>
             </div>
           </div>,

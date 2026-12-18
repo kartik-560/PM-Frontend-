@@ -94,6 +94,8 @@ export interface Task {
   isPrivate?: boolean;
   hasRiskFlag: boolean;
   riskFlagReason: string | null;
+  createdAt?: string;
+  updatedAt?: string;
   assignee?: {
     id: string;
     name: string;

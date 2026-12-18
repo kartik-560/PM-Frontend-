@@ -24,7 +24,7 @@ import {
   useUsersListQuery,
   invalidateTaskQueries,
 } from '../lib/queries.ts';
-import { SoftSelect } from '../components/SoftSelect.tsx';
+import { SoftSelect, SoftMultiSelect } from '../components/SoftSelect.tsx';
 
 const GENERAL_CATEGORIES = [
   'Management',
@@ -48,6 +48,28 @@ const STATE_OPTIONS: { value: TaskState; label: string }[] = [
   { value: 'Completed', label: 'Completed' },
 ];
 
+type TaskFrequency = 'ONE_TIME' | 'DAILY' | 'WEEKLY';
+
+const FREQUENCY_OPTIONS: { value: TaskFrequency; label: string }[] = [
+  { value: 'ONE_TIME', label: 'One-Time' },
+  { value: 'DAILY', label: 'Daily' },
+  { value: 'WEEKLY', label: 'Weekly' },
+];
+
+function formatAddedDateTime(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
 function toDateInputValue(iso?: string | null): string {
   if (!iso) return new Date().toISOString().slice(0, 10);
   const d = new Date(iso);
@@ -65,7 +87,7 @@ function isTaskOverdue(task: Task): boolean {
 }
 
 export const GeneralTasksView: React.FC = () => {
-  const { currentUser } = useAuth();
+  const { currentUser, canAssignGeneralTasks, canManageAllGeneralTasks } = useAuth();
   const queryClient = useQueryClient();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -73,9 +95,14 @@ export const GeneralTasksView: React.FC = () => {
   const [stateFilter, setStateFilter] = useState<string>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [assignedToMe, setAssignedToMe] = useState(false);
+  const [dateField, setDateField] = useState<'createdAt' | 'dueDate'>('createdAt');
+  const [datePreset, setDatePreset] = useState<'all' | 'today' | 'last_7_days' | 'this_month' | 'overdue' | 'custom'>('all');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
 
   const [showModal, setShowModal] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [deleteConfirmTask, setDeleteConfirmTask] = useState<Task | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [updatingStateId, setUpdatingStateId] = useState<string | null>(null);
@@ -87,8 +114,10 @@ export const GeneralTasksView: React.FC = () => {
     title: string;
     description: string;
     category: string;
-    assigneeId: string;
+    assigneeIds: string[];
     priority: TaskPriority;
+    frequency: TaskFrequency;
+    dailyHours: string;
     plannedHours: number;
     plannedStart: string;
     plannedEnd: string;
@@ -102,8 +131,10 @@ export const GeneralTasksView: React.FC = () => {
       title: '',
       description: '',
       category: 'General',
-      assigneeId: currentUser?.id || '',
+      assigneeIds: currentUser?.id ? [currentUser.id] : [],
       priority: 'Normal',
+      frequency: 'ONE_TIME',
+      dailyHours: '',
       plannedHours: 2,
       plannedStart: today,
       plannedEnd: today,
@@ -118,6 +149,8 @@ export const GeneralTasksView: React.FC = () => {
   const [category, setCategory] = useState<string>('General');
   const [assigneeId, setAssigneeId] = useState<string>('');
   const [priority, setPriority] = useState<TaskPriority>('Normal');
+  const [frequency, setFrequency] = useState<TaskFrequency>('ONE_TIME');
+  const [dailyHours, setDailyHours] = useState<string>('');
   const [plannedHours, setPlannedHours] = useState<number>(2);
   const [plannedStart, setPlannedStart] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [plannedEnd, setPlannedEnd] = useState<string>(() => new Date().toISOString().slice(0, 10));
@@ -137,21 +170,26 @@ export const GeneralTasksView: React.FC = () => {
     state: stateFilter,
     category: categoryFilter,
     assignedToMe,
+    dateField,
+    datePreset,
+    fromDate: datePreset === 'custom' ? fromDate : undefined,
+    toDate: datePreset === 'custom' ? toDate : undefined,
     search: debouncedSearch,
   });
 
   const { data: users = [] } = useUsersListQuery(currentUser?.id);
 
-  const userRank = currentUser?.roleDefinition?.rank ?? (currentUser?.roleDefinition?.isExecutive ? 1 : 3);
-  const canAssignOthers = Boolean(
-    currentUser?.roleDefinition?.isExecutive ||
-      currentUser?.roleDefinition?.bypassPermissions ||
-      userRank <= 2
-  );
+  const canAssignOthers = canAssignGeneralTasks;
 
   const assignableUsers = useMemo(() => {
-    if (canAssignOthers) return users;
-    return users.filter((u: any) => u.id === currentUser?.id);
+    const seen = new Set<string>();
+    const deduped = users.filter((u: any) => {
+      if (!u?.id || seen.has(u.id)) return false;
+      seen.add(u.id);
+      return true;
+    });
+    if (canAssignOthers) return deduped;
+    return deduped.filter((u: any) => u.id === currentUser?.id);
   }, [users, canAssignOthers, currentUser?.id]);
 
   // KPI metrics computed on current general tasks result
@@ -176,6 +214,8 @@ export const GeneralTasksView: React.FC = () => {
     setCategory(task.category || 'General');
     setAssigneeId(task.assigneeId || '');
     setPriority(task.priority);
+    setFrequency((task.frequency as TaskFrequency) || 'ONE_TIME');
+    setDailyHours(task.dailyHours != null ? String(task.dailyHours) : '');
     setPlannedHours(task.plannedHours || 0);
     setPlannedStart(toDateInputValue(task.plannedStart));
     setPlannedEnd(toDateInputValue(task.plannedEnd));
@@ -200,6 +240,12 @@ export const GeneralTasksView: React.FC = () => {
         showToast('error', 'Please select an assignee for this task.');
         return;
       }
+      const parsedDailyHours =
+        frequency === 'DAILY' && dailyHours.trim() !== '' ? Number(dailyHours) : null;
+      if (frequency === 'DAILY' && parsedDailyHours !== null && (Number.isNaN(parsedDailyHours) || parsedDailyHours <= 0)) {
+        showToast('error', 'Daily hours must be greater than 0.');
+        return;
+      }
 
       try {
         setSubmitting(true);
@@ -210,10 +256,12 @@ export const GeneralTasksView: React.FC = () => {
           category,
           assigneeId: effectiveAssigneeId,
           priority,
+          frequency,
+          dailyHours: parsedDailyHours,
           plannedHours: Number(plannedHours) || 0,
           plannedStart,
           plannedEnd,
-          isPrivate,
+          isPrivate: effectiveAssigneeId === currentUser?.id ? isPrivate : false,
         };
 
         const res = await apiFetch(`/api/tasks/${editingTask.id}`, {
@@ -250,9 +298,19 @@ export const GeneralTasksView: React.FC = () => {
         showToast('error', `${prefix}Due date cannot be earlier than start date.`);
         return;
       }
-      const effectiveAssigneeId = row.isPrivate ? currentUser?.id || '' : row.assigneeId;
-      if (!effectiveAssigneeId) {
-        showToast('error', `${prefix}Please select an assignee for this task.`);
+      const effectiveAssigneeIds = row.isPrivate
+        ? currentUser?.id
+          ? [currentUser.id]
+          : []
+        : row.assigneeIds;
+      if (effectiveAssigneeIds.length === 0) {
+        showToast('error', `${prefix}Please select at least one assignee for this task.`);
+        return;
+      }
+      const parsedDaily =
+        row.frequency === 'DAILY' && row.dailyHours.trim() !== '' ? Number(row.dailyHours) : null;
+      if (row.frequency === 'DAILY' && parsedDaily !== null && (Number.isNaN(parsedDaily) || parsedDaily <= 0)) {
+        showToast('error', `${prefix}Daily hours must be greater than 0.`);
         return;
       }
     }
@@ -263,18 +321,28 @@ export const GeneralTasksView: React.FC = () => {
       const remainingRows: GeneralTaskRow[] = [];
 
       for (const row of taskRows) {
-        const effectiveAssigneeId = row.isPrivate ? currentUser?.id || '' : row.assigneeId;
+        const effectiveAssigneeIds = row.isPrivate
+          ? currentUser?.id
+            ? [currentUser.id]
+            : []
+          : row.assigneeIds;
+        const parsedDaily =
+          row.frequency === 'DAILY' && row.dailyHours.trim() !== '' ? Number(row.dailyHours) : null;
+        const isOnlySelf =
+          effectiveAssigneeIds.length === 1 && effectiveAssigneeIds[0] === currentUser?.id;
         const payload = {
           title: row.title.trim(),
           description: row.description.trim() || null,
           phaseId: null,
           category: row.category,
-          assigneeId: effectiveAssigneeId,
+          assigneeIds: effectiveAssigneeIds,
           priority: row.priority,
+          frequency: row.frequency,
+          dailyHours: parsedDaily,
           plannedHours: Number(row.plannedHours) || 0,
           plannedStart: row.plannedStart,
           plannedEnd: row.plannedEnd,
-          isPrivate: row.isPrivate,
+          isPrivate: isOnlySelf ? row.isPrivate : false,
         };
 
         const res = await apiFetch('/api/tasks', {
@@ -336,8 +404,13 @@ export const GeneralTasksView: React.FC = () => {
     }
   };
 
-  const handleDeleteTask = async (task: Task) => {
-    if (!window.confirm(`Delete general task "${task.title}"?`)) return;
+  const handleDeleteTask = (task: Task) => {
+    setDeleteConfirmTask(task);
+  };
+
+  const confirmDeleteTask = async () => {
+    if (!deleteConfirmTask) return;
+    const task = deleteConfirmTask;
     try {
       setDeletingId(task.id);
       const res = await apiFetch(`/api/tasks/${task.id}`, { method: 'DELETE' });
@@ -345,6 +418,7 @@ export const GeneralTasksView: React.FC = () => {
       if (!res.ok) {
         throw new Error(data.error || 'Failed to delete task');
       }
+      setDeleteConfirmTask(null);
       showToast('success', 'General task deleted.');
       invalidateTaskQueries(queryClient, currentUser?.id);
     } catch (err: any) {
@@ -354,11 +428,20 @@ export const GeneralTasksView: React.FC = () => {
     }
   };
 
-  const canModifyTask = (task: Task) =>
-    canAssignOthers || task.createdById === currentUser?.id || task.assigneeId === currentUser?.id;
+  const canModifyTask = (task: Task) => {
+    if (task.isPrivate) return task.createdById === currentUser?.id;
+    return (
+      canManageAllGeneralTasks ||
+      canAssignOthers ||
+      task.createdById === currentUser?.id ||
+      task.assigneeId === currentUser?.id
+    );
+  };
 
-  const canDeleteCurrentTask = (task: Task) =>
-    canAssignOthers || task.createdById === currentUser?.id;
+  const canDeleteCurrentTask = (task: Task) => {
+    if (task.isPrivate) return task.createdById === currentUser?.id;
+    return canManageAllGeneralTasks || task.createdById === currentUser?.id;
+  };
 
   return (
     <div className="space-y-5 sm:space-y-6 pb-20 sm:pb-24 max-w-full">
@@ -429,7 +512,7 @@ export const GeneralTasksView: React.FC = () => {
 
       {/* Filter Toolbar */}
       <div className="crest-surface p-3.5 sm:p-4 rounded-2xl border border-line bg-surface space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center gap-2.5 sm:gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
           {/* Search */}
           <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -438,17 +521,17 @@ export const GeneralTasksView: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search general tasks..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink placeholder:text-muted focus:outline-hidden focus:border-brand min-h-[44px]"
+              className="w-full pl-10 pr-4 py-2 rounded-xl bg-surface-subtle border border-line text-xs text-ink placeholder:text-muted focus:outline-hidden focus:border-brand min-h-[42px]"
             />
           </div>
 
-          <div className="flex flex-col sm:flex-row lg:contents gap-2.5 sm:gap-3">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap lg:flex-nowrap lg:items-center gap-2 shrink-0">
             {/* Category Dropdown */}
-            <div className="w-full sm:flex-1 lg:w-52 lg:flex-none shrink-0">
+            <div className="w-full sm:w-44 lg:w-40 shrink-0">
               <SoftSelect
                 value={categoryFilter}
                 onChange={(val) => setCategoryFilter(val)}
-                className="w-full"
+                className="w-full [&>button]:min-h-[42px]"
                 aria-label="Filter by category"
                 options={[
                   { value: 'ALL', label: 'All Categories' },
@@ -457,44 +540,125 @@ export const GeneralTasksView: React.FC = () => {
               />
             </div>
 
+            {/* Date Field Dropdown */}
+            <div className="w-full sm:w-36 lg:w-32 shrink-0">
+              <SoftSelect
+                value={dateField}
+                onChange={(val) => setDateField(val as 'createdAt' | 'dueDate')}
+                className="w-full [&>button]:min-h-[42px]"
+                aria-label="Date filter field"
+                options={[
+                  { value: 'createdAt', label: 'Added Date' },
+                  { value: 'dueDate', label: 'Due Date' },
+                ]}
+              />
+            </div>
+
+            {/* Date Preset Dropdown */}
+            <div className="w-full sm:w-40 lg:w-36 shrink-0">
+              <SoftSelect
+                value={datePreset}
+                onChange={(val) =>
+                  setDatePreset(val as 'all' | 'today' | 'last_7_days' | 'this_month' | 'overdue' | 'custom')
+                }
+                className="w-full [&>button]:min-h-[42px]"
+                aria-label="Date filter preset"
+                options={[
+                  { value: 'all', label: 'All Dates' },
+                  { value: 'today', label: 'Today' },
+                  { value: 'last_7_days', label: 'Last 7 Days' },
+                  { value: 'this_month', label: 'This Month' },
+                  { value: 'overdue', label: 'Overdue' },
+                  { value: 'custom', label: 'Custom Range' },
+                ]}
+              />
+            </div>
+
             {/* Assigned to Me Toggle */}
             <button
               type="button"
               onClick={() => setAssignedToMe((prev) => !prev)}
-              className={`w-full sm:w-auto px-3.5 py-2 rounded-xl sm:rounded-full text-xs font-semibold transition-colors min-h-[44px] cursor-pointer flex items-center justify-center gap-1.5 shrink-0 border ${
+              className={`w-full sm:w-auto px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors min-h-[42px] cursor-pointer flex items-center justify-center gap-1.5 shrink-0 border whitespace-nowrap ${
                 assignedToMe
                   ? 'bg-brand text-[var(--theme-on-brand)] border-brand shadow-2xs'
                   : 'bg-surface-subtle hover:bg-surface-hover border-line text-ink'
               }`}
             >
-              <UserCheck className="w-3.5 h-3.5" />
+              <UserCheck className="w-3.5 h-3.5 shrink-0" />
               Assigned to Me
             </button>
           </div>
         </div>
 
-        {/* Status Pills */}
-        <div className="flex items-center sm:flex-wrap gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-          {[
-            { id: 'ALL', label: 'All' },
-            { id: 'Not started', label: 'Not Started' },
-            { id: 'In progress', label: 'In Progress' },
-            { id: 'Blocked', label: 'Blocked' },
-            { id: 'Completed', label: 'Completed' },
-          ].map((pill) => (
+        {/* Custom Date Range Pickers */}
+        {datePreset === 'custom' && (
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <span className="text-[11px] font-medium text-muted">Range:</span>
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              aria-label="From date"
+              className="px-3 py-1.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink focus:outline-hidden focus:border-brand min-h-[38px]"
+            />
+            <span className="text-xs text-muted">to</span>
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+              aria-label="To date"
+              className="px-3 py-1.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink focus:outline-hidden focus:border-brand min-h-[38px]"
+            />
+          </div>
+        )}
+
+        {/* Status Pills + Reset */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center sm:flex-wrap gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {[
+              { id: 'ALL', label: 'All' },
+              { id: 'Not started', label: 'Not Started' },
+              { id: 'In progress', label: 'In Progress' },
+              { id: 'Blocked', label: 'Blocked' },
+              { id: 'Completed', label: 'Completed' },
+            ].map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setStateFilter(pill.id)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors min-h-[36px] cursor-pointer shrink-0 border ${
+                  stateFilter === pill.id
+                    ? 'bg-brand text-[var(--theme-on-brand)] border-brand shadow-2xs'
+                    : 'bg-surface-subtle hover:bg-surface-hover border-line text-muted hover:text-ink'
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+
+          {(searchQuery ||
+            stateFilter !== 'ALL' ||
+            categoryFilter !== 'ALL' ||
+            assignedToMe ||
+            datePreset !== 'all') && (
             <button
-              key={pill.id}
               type="button"
-              onClick={() => setStateFilter(pill.id)}
-              className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-colors min-h-[38px] cursor-pointer shrink-0 border ${
-                stateFilter === pill.id
-                  ? 'bg-brand text-[var(--theme-on-brand)] border-brand shadow-2xs'
-                  : 'bg-surface-subtle hover:bg-surface-hover border-line text-muted hover:text-ink'
-              }`}
+              onClick={() => {
+                setSearchQuery('');
+                setStateFilter('ALL');
+                setCategoryFilter('ALL');
+                setAssignedToMe(false);
+                setDateField('createdAt');
+                setDatePreset('all');
+                setFromDate('');
+                setToDate('');
+              }}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-accent hover:bg-surface-hover transition-colors cursor-pointer shrink-0"
             >
-              {pill.label}
+              Reset
             </button>
-          ))}
+          )}
         </div>
       </div>
 
@@ -551,6 +715,13 @@ export const GeneralTasksView: React.FC = () => {
                       <td className="py-3.5 px-4 max-w-xs">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-semibold text-ink">{task.title}</span>
+                          {task.frequency && task.frequency !== 'ONE_TIME' && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-accent-soft text-accent border border-accent/25">
+                              {task.frequency === 'DAILY'
+                                ? `Daily${task.dailyHours ? ` · ${task.dailyHours}h/d` : ''}`
+                                : 'Weekly'}
+                            </span>
+                          )}
                           {task.isPrivate && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-subtle border border-line text-muted">
                               <Lock className="w-2.5 h-2.5" />
@@ -560,6 +731,15 @@ export const GeneralTasksView: React.FC = () => {
                         </div>
                         {task.description && (
                           <p className="text-[11px] text-muted mt-0.5 line-clamp-1">{task.description}</p>
+                        )}
+                        {task.createdAt && formatAddedDateTime(task.createdAt) && (
+                          <span
+                            className="inline-flex items-center gap-1.5 mt-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-accent-soft text-ink border border-accent-border whitespace-nowrap"
+                            title={new Date(task.createdAt).toLocaleString()}
+                          >
+                            <Clock className="w-3 h-3 text-accent shrink-0" />
+                            <span>Added {formatAddedDateTime(task.createdAt)}</span>
+                          </span>
                         )}
                       </td>
                       <td className="py-3.5 px-3">
@@ -646,6 +826,13 @@ export const GeneralTasksView: React.FC = () => {
                       <div className="space-y-1 min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <h3 className="text-sm font-semibold text-ink break-words">{task.title}</h3>
+                          {task.frequency && task.frequency !== 'ONE_TIME' && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-accent-soft text-accent border border-accent/25 shrink-0">
+                              {task.frequency === 'DAILY'
+                                ? `Daily${task.dailyHours ? ` · ${task.dailyHours}h/d` : ''}`
+                                : 'Weekly'}
+                            </span>
+                          )}
                           {task.isPrivate && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-subtle border border-line text-muted shrink-0">
                               <Lock className="w-2.5 h-2.5" />
@@ -655,6 +842,15 @@ export const GeneralTasksView: React.FC = () => {
                         </div>
                         {task.description && (
                           <p className="text-xs text-muted line-clamp-2">{task.description}</p>
+                        )}
+                        {task.createdAt && formatAddedDateTime(task.createdAt) && (
+                          <span
+                            className="inline-flex items-center gap-1.5 mt-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-accent-soft text-ink border border-accent-border whitespace-nowrap"
+                            title={new Date(task.createdAt).toLocaleString()}
+                          >
+                            <Clock className="w-3 h-3 text-accent shrink-0" />
+                            <span>Added {formatAddedDateTime(task.createdAt)}</span>
+                          </span>
                         )}
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
@@ -802,11 +998,21 @@ export const GeneralTasksView: React.FC = () => {
                     <div>
                       <label className="block text-xs font-semibold text-ink mb-1.5">
                         Assignee <span className="text-red-500">*</span>
+                        {!canAssignOthers && (
+                          <span className="ml-1.5 text-[10px] font-normal text-muted">(Self-assigned)</span>
+                        )}
                       </label>
                       <SoftSelect
-                        value={isPrivate ? currentUser?.id || '' : assigneeId}
-                        disabled={isPrivate}
-                        onChange={(val) => setAssigneeId(val)}
+                        value={isPrivate || !canAssignOthers ? currentUser?.id || '' : assigneeId}
+                        disabled={isPrivate || !canAssignOthers}
+                        searchable={assignableUsers.length > 10}
+                        searchPlaceholder="Search member..."
+                        onChange={(val) => {
+                          setAssigneeId(val);
+                          if (val !== currentUser?.id) {
+                            setIsPrivate(false);
+                          }
+                        }}
                         options={[
                           ...(!assigneeId ? [{ value: '', label: 'Select assignee...' }] : []),
                           ...assignableUsers.map((u: any) => ({
@@ -832,6 +1038,33 @@ export const GeneralTasksView: React.FC = () => {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
+                      <label className="block text-xs font-semibold text-ink mb-1.5">Frequency</label>
+                      <SoftSelect
+                        value={frequency}
+                        onChange={(val) => setFrequency(val as TaskFrequency)}
+                        options={FREQUENCY_OPTIONS}
+                      />
+                    </div>
+
+                    {frequency === 'DAILY' && (
+                      <div>
+                        <label className="block text-xs font-semibold text-ink mb-1.5">Daily Hours</label>
+                        <input
+                          type="number"
+                          min={0.5}
+                          max={24}
+                          step={0.5}
+                          placeholder="e.g. 2"
+                          value={dailyHours}
+                          onChange={(e) => setDailyHours(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink focus:outline-hidden focus:border-brand"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
                       <label className="block text-xs font-semibold text-ink mb-1.5">Start Date</label>
                       <input
                         type="date"
@@ -852,28 +1085,41 @@ export const GeneralTasksView: React.FC = () => {
                     </div>
                   </div>
 
-                  {editingTask.createdById === currentUser?.id && (
-                    <label className="flex items-center justify-between p-3 rounded-xl bg-surface-subtle border border-line cursor-pointer">
-                      <div className="flex items-center gap-2.5">
-                        <Lock className="w-4 h-4 text-accent" />
-                        <div>
-                          <p className="text-xs font-semibold text-ink">Private Task</p>
-                          <p className="text-[11px] text-muted">Visible strictly to you only</p>
+                  {editingTask.createdById === currentUser?.id && (() => {
+                    const assignedToOther = Boolean(assigneeId && assigneeId !== currentUser?.id);
+                    return (
+                      <label
+                        title={assignedToOther ? 'Private tasks can only be assigned to yourself' : undefined}
+                        className={`flex items-center justify-between p-3 rounded-xl bg-surface-subtle border border-line ${
+                          assignedToOther ? 'opacity-55 cursor-not-allowed' : 'cursor-pointer'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <Lock className="w-4 h-4 text-accent" />
+                          <div>
+                            <p className="text-xs font-semibold text-ink">Private Task</p>
+                            <p className="text-[11px] text-muted">
+                              {assignedToOther
+                                ? 'Private tasks can only be assigned to yourself'
+                                : 'Visible strictly to you only'}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={isPrivate}
-                        onChange={(e) => {
-                          setIsPrivate(e.target.checked);
-                          if (e.target.checked && currentUser?.id) {
-                            setAssigneeId(currentUser.id);
-                          }
-                        }}
-                        className="w-4 h-4 accent-[var(--theme-brand)] cursor-pointer"
-                      />
-                    </label>
-                  )}
+                        <input
+                          type="checkbox"
+                          disabled={assignedToOther}
+                          checked={!assignedToOther && isPrivate}
+                          onChange={(e) => {
+                            setIsPrivate(e.target.checked);
+                            if (e.target.checked && currentUser?.id) {
+                              setAssigneeId(currentUser.id);
+                            }
+                          }}
+                          className="w-4 h-4 accent-[var(--theme-brand)] cursor-pointer disabled:cursor-not-allowed"
+                        />
+                      </label>
+                    );
+                  })()}
                 </>
               ) : (
                 <>
@@ -962,19 +1208,34 @@ export const GeneralTasksView: React.FC = () => {
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
                               <label className="block text-xs font-semibold text-ink mb-1.5">
-                                Assignee <span className="text-red-500">*</span>
+                                Assignees <span className="text-red-500">*</span>
+                                {!canAssignOthers && (
+                                  <span className="ml-1.5 text-[10px] font-normal text-muted">(Self-assigned)</span>
+                                )}
                               </label>
-                              <SoftSelect
-                                value={row.isPrivate ? currentUser?.id || '' : row.assigneeId}
-                                disabled={row.isPrivate}
-                                onChange={(val) => updateRow({ assigneeId: val })}
-                                options={[
-                                  ...(!row.assigneeId ? [{ value: '', label: 'Select assignee...' }] : []),
-                                  ...assignableUsers.map((u: any) => ({
-                                    value: u.id,
-                                    label: u.name,
-                                  })),
-                                ]}
+                              <SoftMultiSelect
+                                values={
+                                  row.isPrivate || !canAssignOthers
+                                    ? currentUser?.id
+                                      ? [currentUser.id]
+                                      : []
+                                    : row.assigneeIds
+                                }
+                                disabled={row.isPrivate || !canAssignOthers}
+                                searchable={assignableUsers.length > 5}
+                                searchPlaceholder="Search member..."
+                                placeholder="Select assignees..."
+                                onChange={(vals) => {
+                                  const hasOther = vals.some((id) => id !== currentUser?.id) || vals.length > 1;
+                                  updateRow({
+                                    assigneeIds: vals,
+                                    isPrivate: hasOther ? false : row.isPrivate,
+                                  });
+                                }}
+                                options={assignableUsers.map((u: any) => ({
+                                  value: u.id,
+                                  label: u.name,
+                                }))}
                               />
                             </div>
 
@@ -991,6 +1252,33 @@ export const GeneralTasksView: React.FC = () => {
                                 className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink focus:outline-hidden focus:border-brand"
                               />
                             </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-xs font-semibold text-ink mb-1.5">Frequency</label>
+                              <SoftSelect
+                                value={row.frequency}
+                                onChange={(val) => updateRow({ frequency: val as TaskFrequency })}
+                                options={FREQUENCY_OPTIONS}
+                              />
+                            </div>
+
+                            {row.frequency === 'DAILY' && (
+                              <div>
+                                <label className="block text-xs font-semibold text-ink mb-1.5">Daily Hours</label>
+                                <input
+                                  type="number"
+                                  min={0.5}
+                                  max={24}
+                                  step={0.5}
+                                  placeholder="e.g. 2"
+                                  value={row.dailyHours}
+                                  onChange={(e) => updateRow({ dailyHours: e.target.value })}
+                                  className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink focus:outline-hidden focus:border-brand"
+                                />
+                              </div>
+                            )}
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1015,28 +1303,49 @@ export const GeneralTasksView: React.FC = () => {
                             </div>
                           </div>
 
-                          <label className="flex items-center justify-between p-3 rounded-xl bg-surface-subtle border border-line cursor-pointer">
-                            <div className="flex items-center gap-2.5">
-                              <Lock className="w-4 h-4 text-accent" />
-                              <div>
-                                <p className="text-xs font-semibold text-ink">Private Task</p>
-                                <p className="text-[11px] text-muted">Visible strictly to you only</p>
-                              </div>
-                            </div>
-                            <input
-                              type="checkbox"
-                              checked={row.isPrivate}
-                              onChange={(e) => {
-                                const checked = e.target.checked;
-                                updateRow({
-                                  isPrivate: checked,
-                                  assigneeId:
-                                    checked && currentUser?.id ? currentUser.id : row.assigneeId,
-                                });
-                              }}
-                              className="w-4 h-4 accent-[var(--theme-brand)] cursor-pointer"
-                            />
-                          </label>
+                          {(() => {
+                            const assignedToOther =
+                              row.assigneeIds.some((id) => id !== currentUser?.id) ||
+                              row.assigneeIds.length > 1;
+                            return (
+                              <label
+                                title={
+                                  assignedToOther
+                                    ? 'Private tasks can only be assigned to yourself'
+                                    : undefined
+                                }
+                                className={`flex items-center justify-between p-3 rounded-xl bg-surface-subtle border border-line ${
+                                  assignedToOther ? 'opacity-55 cursor-not-allowed' : 'cursor-pointer'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2.5">
+                                  <Lock className="w-4 h-4 text-accent" />
+                                  <div>
+                                    <p className="text-xs font-semibold text-ink">Private Task</p>
+                                    <p className="text-[11px] text-muted">
+                                      {assignedToOther
+                                        ? 'Private tasks can only be assigned to yourself'
+                                        : 'Visible strictly to you only'}
+                                    </p>
+                                  </div>
+                                </div>
+                                <input
+                                  type="checkbox"
+                                  disabled={assignedToOther}
+                                  checked={!assignedToOther && row.isPrivate}
+                                  onChange={(e) => {
+                                    const checked = e.target.checked;
+                                    updateRow({
+                                      isPrivate: checked,
+                                      assigneeIds:
+                                        checked && currentUser?.id ? [currentUser.id] : row.assigneeIds,
+                                    });
+                                  }}
+                                  className="w-4 h-4 accent-[var(--theme-brand)] cursor-pointer disabled:cursor-not-allowed"
+                                />
+                              </label>
+                            );
+                          })()}
                         </div>
                       );
                     })}
@@ -1052,7 +1361,10 @@ export const GeneralTasksView: React.FC = () => {
                           createEmptyGeneralRow({
                             category: prev?.category || 'General',
                             priority: prev?.priority || 'Normal',
-                            assigneeId: prev?.assigneeId || currentUser?.id || '',
+                            assigneeIds:
+                              prev?.assigneeIds || (currentUser?.id ? [currentUser.id] : []),
+                            frequency: prev?.frequency || 'ONE_TIME',
+                            dailyHours: prev?.dailyHours || '',
                             plannedHours: prev?.plannedHours ?? 2,
                             plannedStart: prev?.plannedStart || new Date().toISOString().slice(0, 10),
                             plannedEnd: prev?.plannedEnd || new Date().toISOString().slice(0, 10),
@@ -1091,6 +1403,50 @@ export const GeneralTasksView: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteConfirmTask && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+          <div className="crest-surface w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-danger-soft text-danger shrink-0">
+                <Trash2 className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-ink">Delete General Task</h3>
+                <p className="text-xs text-muted mt-1 leading-relaxed">
+                  Delete task <strong className="text-ink">&ldquo;{deleteConfirmTask.title}&rdquo;</strong>
+                  {deleteConfirmTask.assignee?.name ? (
+                    <>
+                      {' '}assigned to <strong className="text-ink">{deleteConfirmTask.assignee.name}</strong>
+                    </>
+                  ) : null}
+                  ? This action cannot be undone.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deletingId === deleteConfirmTask.id}
+                onClick={() => setDeleteConfirmTask(null)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-surface-subtle hover:bg-surface-hover border border-line text-ink cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingId === deleteConfirmTask.id}
+                onClick={confirmDeleteTask}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-danger text-white hover:opacity-90 flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {deletingId === deleteConfirmTask.id && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Delete Task
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -199,6 +199,8 @@ export interface ProjectFilterParams {
   limit?: number;
   sortBy?: string;
   sortOrder?: string;
+  dateField?: string;
+  datePreset?: string;
   fromDate?: string;
   toDate?: string;
   assignedToMe?: boolean;
@@ -228,6 +230,8 @@ export interface TaskFilterParams {
   limit?: number;
   sortBy?: string;
   sortOrder?: string;
+  dateField?: string;
+  datePreset?: string;
   fromDate?: string;
   toDate?: string;
   assignedToMe?: boolean;
@@ -295,6 +299,8 @@ export interface UserManagementFilterParams {
   limit?: number;
   sortBy?: string;
   sortOrder?: string;
+  dateField?: string;
+  datePreset?: string;
   fromDate?: string;
   toDate?: string;
   assignedToMe?: boolean;
@@ -330,6 +336,8 @@ export interface IssueFilterParams {
   limit?: number;
   sortBy?: string;
   sortOrder?: string;
+  dateField?: string;
+  datePreset?: string;
   fromDate?: string;
   toDate?: string;
   assignedToMe?: boolean;
@@ -365,6 +373,8 @@ export interface RiskFilterParams {
   limit?: number;
   sortBy?: string;
   sortOrder?: string;
+  dateField?: string;
+  datePreset?: string;
   fromDate?: string;
   toDate?: string;
   assignedToMe?: boolean;
@@ -683,6 +693,8 @@ export function useTasksQuery(userId?: string, filters?: TaskFilterParams) {
       if (filters?.priority && filters.priority !== 'ALL') params.set('priority', filters.priority);
       if (filters?.category && filters.category !== 'ALL') params.set('category', filters.category);
       if (filters?.assignedToMe) params.set('assignedToMe', 'true');
+      if (filters?.dateField) params.set('dateField', filters.dateField);
+      if (filters?.datePreset && filters.datePreset !== 'all') params.set('datePreset', filters.datePreset);
       if (filters?.fromDate) params.set('fromDate', filters.fromDate);
       if (filters?.toDate) params.set('toDate', filters.toDate);
       if (filters?.hasRiskFlag !== undefined) params.set('hasRiskFlag', String(filters.hasRiskFlag));
@@ -715,6 +727,8 @@ export function useTasksPaginatedQuery(userId?: string, filters?: TaskFilterPara
       if (filters?.priority && filters.priority !== 'ALL') params.set('priority', filters.priority);
       if (filters?.category && filters.category !== 'ALL') params.set('category', filters.category);
       if (filters?.assignedToMe) params.set('assignedToMe', 'true');
+      if (filters?.dateField) params.set('dateField', filters.dateField);
+      if (filters?.datePreset && filters.datePreset !== 'all') params.set('datePreset', filters.datePreset);
       if (filters?.fromDate) params.set('fromDate', filters.fromDate);
       if (filters?.toDate) params.set('toDate', filters.toDate);
       if (filters?.hasRiskFlag !== undefined) params.set('hasRiskFlag', String(filters.hasRiskFlag));
