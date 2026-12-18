@@ -839,9 +839,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectProject, onB
 
   return (
     <div className="space-y-5 pb-24">
-      {/* Header — back + title + add on same row */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+      {/* Header — stacks cleanly on mobile, single row on sm+ */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             onClick={() => {
               if (onBack) {
@@ -850,7 +850,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectProject, onB
                 window.history.back();
               }
             }}
-            className="p-2 rounded-xl border border-line hover:bg-surface-subtle active:scale-95 text-muted hover:text-ink transition-colors cursor-pointer min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center shrink-0"
+            className="p-2 rounded-xl border border-line hover:bg-surface-subtle active:scale-95 text-muted hover:text-ink transition-colors cursor-pointer min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center shrink-0"
             title="Back"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -865,22 +865,22 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectProject, onB
           </div>
         </div>
         
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
           {canManageOrgCalendar && (
             <button
               onClick={openCreateOrgEventModal}
-              className="shrink-0 px-3 py-2 sm:px-4 rounded-xl border border-line bg-surface hover:bg-surface-hover text-ink text-xs lg:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="flex-1 sm:flex-none whitespace-nowrap px-3 py-2.5 sm:px-4 rounded-xl border border-line bg-surface hover:bg-surface-hover text-ink text-xs lg:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
-              <Plus className="w-4 h-4 text-accent" />
+              <Plus className="w-4 h-4 text-accent shrink-0" />
               <span className="hidden sm:inline">Add Holiday / Event</span>
-              <span className="sm:hidden">Holiday</span>
+              <span className="sm:hidden">Add Holiday</span>
             </button>
           )}
           <button
             onClick={() => setShowReminderModal(true)}
-            className="crest-btn-primary shrink-0 px-3.5 py-2 sm:px-4 rounded-xl text-xs lg:text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+            className="crest-btn-primary flex-1 sm:flex-none whitespace-nowrap px-3.5 py-2.5 sm:px-4 rounded-xl text-xs lg:text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4 shrink-0" />
             <span>Add Reminder</span>
           </button>
         </div>
@@ -892,30 +892,30 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectProject, onB
         <div className="lg:col-span-8 space-y-4 min-w-0">
           <div className="crest-surface rounded-xl p-3.5 sm:p-4 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center justify-between sm:justify-start gap-2">
-                <div className="flex items-center gap-1">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
+                <div className="text-sm sm:text-base font-bold text-ink sm:order-2">
+                  {getDateRangeText()}
+                </div>
+
+                <div className="flex items-center gap-1.5 sm:order-1">
                   <button
                     onClick={() => navigateDate('prev')}
-                    className="px-3 py-1.5 rounded-lg border border-line bg-surface-subtle hover:bg-surface-hover text-xs font-semibold text-ink cursor-pointer"
+                    className="whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg border border-line bg-surface-subtle hover:bg-surface-hover text-xs font-semibold text-ink cursor-pointer"
                   >
-                    ← Prev
+                    &larr; Prev
                   </button>
                   <button
                     onClick={() => navigateDate('today')}
-                    className="px-3 py-1.5 rounded-lg border border-line bg-surface-subtle hover:bg-surface-hover text-xs font-semibold text-ink cursor-pointer"
+                    className="whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg border border-line bg-surface-subtle hover:bg-surface-hover text-xs font-semibold text-ink cursor-pointer"
                   >
                     Today
                   </button>
                   <button
                     onClick={() => navigateDate('next')}
-                    className="px-3 py-1.5 rounded-lg border border-line bg-surface-subtle hover:bg-surface-hover text-xs font-semibold text-ink cursor-pointer"
+                    className="whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg border border-line bg-surface-subtle hover:bg-surface-hover text-xs font-semibold text-ink cursor-pointer"
                   >
-                    Next →
+                    Next &rarr;
                   </button>
-                </div>
-
-                <div className="text-sm sm:text-base font-bold text-ink sm:ml-2 truncate">
-                  {getDateRangeText()}
                 </div>
               </div>
 

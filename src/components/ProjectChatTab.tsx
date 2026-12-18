@@ -121,6 +121,10 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
   const [memberSearchQuery, setMemberSearchQuery] = useState('');
   const [initiatingDirect, setInitiatingDirect] = useState(false);
 
+  // Group members modal state
+  const [showGroupMembersModal, setShowGroupMembersModal] = useState(false);
+  const [groupMemberSearch, setGroupMemberSearch] = useState('');
+
   // Typing state: conversationId -> userId -> { userName, expiresAt }
   const [typingByConv, setTypingByConv] = useState<
     Record<string, Record<string, TypingUserEntry>>
@@ -1064,7 +1068,15 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
             {/* Right header actions: Member count (group) + Voice Call button */}
             <div className="flex items-center gap-2 shrink-0">
               {activeTab === 'group' && (
-                <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGroupMemberSearch('');
+                    setShowGroupMembersModal(true);
+                  }}
+                  title="View group members"
+                  className="flex items-center gap-1.5 shrink-0 px-2 py-1 rounded-xl hover:bg-surface-hover border border-transparent hover:border-line transition-colors cursor-pointer"
+                >
                   <div className="flex -space-x-1.5 overflow-hidden">
                     {membersList.slice(0, 4).map((m) => (
                       <img
@@ -1075,15 +1087,15 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
                         }
                         alt={m.name}
                         title={m.name}
-                        className="w-5 h-5 sm:w-6 sm:h-6 rounded-full border-2 border-white object-cover"
+                        className="w-5 h-5 sm:w-6 sm:h-6 rounded-full border-2 border-surface object-cover"
                         referrerPolicy="no-referrer"
                       />
                     ))}
                   </div>
-                  <span className="text-[10px] sm:text-[11px] font-semibold text-muted ml-0.5">
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-muted hover:text-ink ml-0.5">
                     {membersList.length} {membersList.length === 1 ? 'member' : 'members'}
                   </span>
-                </div>
+                </button>
               )}
 
               {activeConversation && (
@@ -1469,6 +1481,133 @@ export const ProjectChatTab: React.FC<ProjectChatTabProps> = ({
                   </button>
                 ))
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Group Members List */}
+      {showGroupMembersModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowGroupMembersModal(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setShowGroupMembersModal(false);
+          }}
+        >
+          <div
+            className="bg-surface rounded-2xl border border-line shadow-xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="px-5 py-4 bg-canvas border-b border-line flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="font-display font-bold text-sm text-ink flex items-center gap-2 truncate">
+                  <Users className="w-4 h-4 text-accent shrink-0" />
+                  <span className="truncate">#{projectName} Members</span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-subtle border border-line text-muted shrink-0">
+                    {membersList.length}
+                  </span>
+                </h3>
+                <p className="text-[11px] text-muted mt-0.5">
+                  Authorized members in this project group channel
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowGroupMembersModal(false)}
+                className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-surface transition-colors cursor-pointer shrink-0"
+                aria-label="Close group members modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Search Input */}
+            <div className="p-3 border-b border-line bg-surface">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={groupMemberSearch}
+                  onChange={(e) => setGroupMemberSearch(e.target.value)}
+                  placeholder="Search members by name, role, or department..."
+                  className="w-full pl-8 pr-3 py-2 rounded-xl bg-canvas border border-line-strong text-xs text-ink focus:outline-hidden focus:ring-1 focus:ring-accent"
+                  autoFocus
+                />
+              </div>
+            </div>
+
+            {/* Members List */}
+            <div className="max-h-80 overflow-y-auto p-2 space-y-1">
+              {(() => {
+                const q = groupMemberSearch.trim().toLowerCase();
+                const filtered = membersList.filter(
+                  (m) =>
+                    !q ||
+                    m.name.toLowerCase().includes(q) ||
+                    (m.role && m.role.toLowerCase().includes(q)) ||
+                    (m.department && m.department.toLowerCase().includes(q))
+                );
+                if (filtered.length === 0) {
+                  return (
+                    <div className="py-8 text-center text-xs text-muted">
+                      No matching members found in this group
+                    </div>
+                  );
+                }
+                return filtered.map((member) => {
+                  const isSelf = member.id === currentUser?.id;
+                  return (
+                    <div
+                      key={member.id}
+                      className="p-2.5 rounded-xl hover:bg-surface-subtle border border-transparent hover:border-line transition-all flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <img
+                          src={
+                            member.avatarUrl ||
+                            `https://api.dicebear.com/7.x/initials/svg?seed=${member.name}`
+                          }
+                          alt={member.name}
+                          className="w-8 h-8 rounded-full object-cover border border-line shrink-0"
+                          referrerPolicy="no-referrer"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-ink truncate flex items-center gap-1.5">
+                            <span className="truncate">{member.name}</span>
+                            {isSelf && (
+                              <span className="px-1.5 py-0.2 rounded-full text-[9px] font-semibold bg-surface-subtle border border-line text-muted shrink-0">
+                                You
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-muted truncate">
+                            {member.role}
+                            {member.department ? ` • ${member.department}` : ''}
+                          </div>
+                        </div>
+                      </div>
+
+                      {!isSelf && (
+                        <button
+                          type="button"
+                          disabled={initiatingDirect}
+                          onClick={() => {
+                            setShowGroupMembersModal(false);
+                            void handleStartDirectMessage(member.id);
+                          }}
+                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-ink bg-surface-subtle hover:bg-surface-hover px-2.5 py-1.5 rounded-lg border border-line transition-colors shrink-0 cursor-pointer disabled:opacity-50"
+                          title={`Message ${member.name}`}
+                        >
+                          <MessageCircle className="w-3 h-3 text-accent" />
+                          Chat
+                        </button>
+                      )}
+                    </div>
+                  );
+                });
+              })()}
             </div>
           </div>
         </div>

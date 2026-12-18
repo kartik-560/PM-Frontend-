@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -13,7 +13,9 @@ import {
 } from 'lucide-react';
 import { apiFetch, callApiUrl } from '../lib/api.ts';
 import { useCall } from '../context/CallContext.tsx';
+import { useDebounce } from '../lib/useDebounce.ts';
 import type { CallDirectoryMember } from '../components/AddCallMemberModal.tsx';
+import { getAvatarColorClass } from '../utils/avatarColors.ts';
 
 function getInitials(name?: string): string {
   if (!name) return '?';
@@ -31,35 +33,66 @@ export const CallsView: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search, 250);
   const [presenceFilter, setPresenceFilter] = useState<'all' | 'online'>('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [perPage, setPerPage] = useState<number>(10);
+  const [pagination, setPagination] = useState({
+    total: 0,
+    totalAll: 0,
+    onlineCount: 0,
+    page: 1,
+    limit: 10,
+    totalPages: 1,
+  });
 
   const [groupMode, setGroupMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedNamesMap, setSelectedNamesMap] = useState<Record<string, string>>({});
   const [groupTitle, setGroupTitle] = useState('');
 
-  const loadDirectory = useCallback(async (isRefresh = false) => {
-    if (isRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setError(null);
-    try {
-      const res = await apiFetch(callApiUrl('/api/calls/directory'));
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to load company call directory');
+  const loadDirectory = useCallback(
+    async (isRefresh = false) => {
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
       }
-      setMembers(Array.isArray(data.members) ? data.members : []);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load company call directory');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+      setError(null);
+      try {
+        const params = new URLSearchParams({
+          page: String(currentPage),
+          limit: String(perPage),
+          presence: presenceFilter,
+        });
+        if (debouncedSearch.trim()) {
+          params.set('search', debouncedSearch.trim());
+        }
+        const res = await apiFetch(callApiUrl(`/api/calls/directory?${params.toString()}`));
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to load company call directory');
+        }
+        setMembers(Array.isArray(data.members) ? data.members : []);
+        if (data.pagination) {
+          setPagination({
+            total: Number(data.pagination.total ?? 0),
+            totalAll: Number(data.pagination.totalAll ?? 0),
+            onlineCount: Number(data.pagination.onlineCount ?? 0),
+            page: Number(data.pagination.page ?? currentPage),
+            limit: Number(data.pagination.limit ?? perPage),
+            totalPages: Math.max(1, Number(data.pagination.totalPages ?? 1)),
+          });
+        }
+      } catch (err: any) {
+        setError(err?.message || 'Failed to load company call directory');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [currentPage, debouncedSearch, perPage, presenceFilter]
+  );
 
   useEffect(() => {
     void loadDirectory(false);
@@ -67,37 +100,14 @@ export const CallsView: React.FC = () => {
 
   const isBusyCalling = callStatus !== 'idle';
 
-  const filteredMembers = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return members.filter((m) => {
-      if (presenceFilter === 'online' && m.presence !== 'online') return false;
-      if (!q) return true;
-      return (
-        m.name.toLowerCase().includes(q) ||
-        m.role.toLowerCase().includes(q) ||
-        (m.department && m.department.toLowerCase().includes(q))
-      );
-    });
-  }, [members, presenceFilter, search]);
-
-  const onlineCount = useMemo(
-    () => members.filter((m) => m.presence === 'online').length,
-    [members]
-  );
-
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, presenceFilter, perPage]);
+  }, [debouncedSearch, presenceFilter, perPage]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredMembers.length / perPage));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginatedMembers = useMemo(() => {
-    const start = (safePage - 1) * perPage;
-    return filteredMembers.slice(start, start + perPage);
-  }, [filteredMembers, perPage, safePage]);
-
-  const rangeStart = filteredMembers.length === 0 ? 0 : (safePage - 1) * perPage + 1;
-  const rangeEnd = Math.min(filteredMembers.length, safePage * perPage);
+  const totalPages = pagination.totalPages;
+  const safePage = Math.min(pagination.page, totalPages);
+  const rangeStart = pagination.total === 0 ? 0 : (safePage - 1) * perPage + 1;
+  const rangeEnd = Math.min(pagination.total, safePage * perPage);
 
   const toggleSelect = (member: CallDirectoryMember) => {
     if (member.presence === 'in_call') return;
@@ -110,21 +120,22 @@ export const CallsView: React.FC = () => {
       }
       return [...prev, member.id];
     });
+    setSelectedNamesMap((prev) => ({ ...prev, [member.id]: member.name }));
   };
 
   const handleStartGroupCall = async () => {
     if (selectedIds.length === 0 || isBusyCalling) return;
-    const selectedMembers = members.filter((m) => selectedIds.includes(m.id));
     const defaultLabel =
       groupTitle.trim() ||
-      selectedMembers
+      selectedIds
         .slice(0, 3)
-        .map((m) => m.name.split(' ')[0])
+        .map((id) => (selectedNamesMap[id] || 'Member').split(' ')[0])
         .join(', ');
     setGroupMode(false);
     const ids = [...selectedIds];
     const title = groupTitle.trim() || undefined;
     setSelectedIds([]);
+    setSelectedNamesMap({});
     setGroupTitle('');
     await startCompanyCall(ids, defaultLabel, title);
   };
@@ -248,7 +259,7 @@ export const CallsView: React.FC = () => {
                     : 'bg-surface-subtle border border-line text-ink hover:bg-surface-hover'
                 }`}
               >
-                All ({members.length})
+                All ({pagination.totalAll})
               </button>
               <button
                 type="button"
@@ -259,19 +270,19 @@ export const CallsView: React.FC = () => {
                     : 'bg-surface-subtle border border-line text-ink hover:bg-surface-hover'
                 }`}
               >
-                Online ({onlineCount})
+                Online ({pagination.onlineCount})
               </button>
             </div>
           </div>
 
           {/* Pagination Bar */}
-          {!loading && !error && filteredMembers.length > 0 && (
+          {!loading && !error && pagination.total > 0 && (
             <div className="bg-surface border border-line rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2.5 text-muted tabular-nums">
                 <span>
                   Showing <strong className="text-ink">{rangeStart}</strong>–
                   <strong className="text-ink">{rangeEnd}</strong> of{' '}
-                  <strong className="text-ink">{filteredMembers.length}</strong>
+                  <strong className="text-ink">{pagination.total}</strong>
                 </span>
                 <select
                   value={perPage}
@@ -346,14 +357,14 @@ export const CallsView: React.FC = () => {
               <div className="p-6 text-center text-xs text-rose-600 dark:text-rose-400">
                 {error}
               </div>
-            ) : filteredMembers.length === 0 ? (
+            ) : members.length === 0 ? (
               <div className="py-14 px-4 text-center text-xs text-muted">
                 {search || presenceFilter === 'online'
                   ? 'No team members match your current filter.'
                   : 'No other active team members found in your company.'}
               </div>
             ) : (
-              paginatedMembers.map((member) => {
+              members.map((member, idx) => {
                 const isSelected = selectedIds.includes(member.id);
                 const isInCall = member.presence === 'in_call';
                 const isOffline = member.presence === 'offline';
@@ -386,7 +397,9 @@ export const CallsView: React.FC = () => {
                       )}
 
                       <div className="relative shrink-0">
-                        <div className="w-10 h-10 rounded-full bg-brand/15 text-brand border border-brand/25 flex items-center justify-center text-xs font-bold">
+                        <div
+                          className={`w-10 h-10 rounded-full border flex items-center justify-center text-xs font-bold ${getAvatarColorClass(member.id || member.name, idx)}`}
+                        >
                           {getInitials(member.name)}
                         </div>
                         <span
@@ -434,6 +447,9 @@ export const CallsView: React.FC = () => {
                           {member.role}
                           {member.department ? ` · ${member.department}` : ''}
                         </p>
+                        {member.email && (
+                          <p className="text-[11px] text-muted truncate">{member.email}</p>
+                        )}
                       </div>
                     </div>
 

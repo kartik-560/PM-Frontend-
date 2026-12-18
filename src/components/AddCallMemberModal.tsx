@@ -2,10 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, Search, UserPlus, X } from 'lucide-react';
 import { apiFetch, callApiUrl } from '../lib/api.ts';
+import { getAvatarColorClass } from '../utils/avatarColors.ts';
 
 export interface CallDirectoryMember {
   id: string;
   name: string;
+  email?: string | null;
   role: string;
   department: string | null;
   avatarUrl: string | null;
@@ -85,6 +87,7 @@ export const AddCallMemberModal: React.FC<AddCallMemberModalProps> = ({
     if (!q) return true;
     return (
       m.name.toLowerCase().includes(q) ||
+      (m.email && m.email.toLowerCase().includes(q)) ||
       m.role.toLowerCase().includes(q) ||
       (m.department && m.department.toLowerCase().includes(q))
     );
@@ -151,7 +154,7 @@ export const AddCallMemberModal: React.FC<AddCallMemberModalProps> = ({
               {q ? `No teammates matching "${search}".` : 'No other teammates available to invite.'}
             </div>
           ) : (
-            availableMembers.map((member) => {
+            availableMembers.map((member, idx) => {
               const isBusy = member.presence === 'in_call';
               const isAdding = addingId === member.id;
               return (
@@ -161,7 +164,9 @@ export const AddCallMemberModal: React.FC<AddCallMemberModalProps> = ({
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="relative shrink-0">
-                      <div className="w-9 h-9 rounded-full bg-brand/15 text-brand border border-brand/25 flex items-center justify-center text-xs font-bold">
+                      <div
+                        className={`w-9 h-9 rounded-full border flex items-center justify-center text-xs font-bold ${getAvatarColorClass(member.id || member.name, idx)}`}
+                      >
                         {getInitials(member.name)}
                       </div>
                       <span
@@ -176,6 +181,9 @@ export const AddCallMemberModal: React.FC<AddCallMemberModalProps> = ({
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-ink truncate">{member.name}</p>
+                      {member.email && (
+                        <p className="text-[11px] text-muted truncate">{member.email}</p>
+                      )}
                       <p className="text-[11px] text-muted truncate">
                         {member.role}
                         {member.department ? ` · ${member.department}` : ''}

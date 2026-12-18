@@ -35,6 +35,7 @@ export const SettingsView: React.FC = () => {
   const { theme, setTheme } = useTheme();
   const [emailAlerts, setEmailAlerts] = useState(true);
   const [pushAlerts, setPushAlerts] = useState(true);
+  const [savingPrefs, setSavingPrefs] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
 
   // Desktop Web Push State
@@ -143,23 +144,29 @@ export const SettingsView: React.FC = () => {
   }, [resendCooldown]);
 
   const handleSave = async () => {
-    if (currentUser?.id && typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem(
-          `pm_notif_prefs_${currentUser.id}`,
-          JSON.stringify({ emailAlerts, pushAlerts })
-        );
-      } catch {
-        // ignore storage errors
+    if (savingPrefs) return;
+    setSavingPrefs(true);
+    try {
+      if (currentUser?.id && typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(
+            `pm_notif_prefs_${currentUser.id}`,
+            JSON.stringify({ emailAlerts, pushAlerts })
+          );
+        } catch {
+          // ignore storage errors
+        }
+        if (!isSuperAdmin) {
+          const refreshed = await getDesktopPushState(currentUser.id);
+          setDesktopPush(refreshed);
+        }
+        await refreshUser();
       }
-      if (!isSuperAdmin) {
-        const refreshed = await getDesktopPushState(currentUser.id);
-        setDesktopPush(refreshed);
-      }
-      await refreshUser();
+      setSavedNotice(true);
+      setTimeout(() => setSavedNotice(false), 3000);
+    } finally {
+      setSavingPrefs(false);
     }
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2000);
   };
 
   const handleSendOtp = async () => {
@@ -271,13 +278,6 @@ export const SettingsView: React.FC = () => {
           <ArrowLeft className="w-3.5 h-3.5" />
           Back to {isSuperAdmin ? 'Companies' : 'Dashboard'}
         </button>
-
-        {savedNotice && (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-medium">
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            Preferences saved
-          </span>
-        )}
       </div>
 
       {/* Profile Header Strip */}
@@ -473,12 +473,24 @@ export const SettingsView: React.FC = () => {
                       <div className="flex items-center gap-2 flex-wrap">
                         <p className="text-sm font-medium text-ink">Desktop Push Notifications</p>
                         {desktopPush?.subscribed ? (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-accent-soft text-accent border border-accent-border">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                              theme === 'light'
+                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                            }`}
+                          >
                             Active
                           </span>
                         ) : (desktopPush?.accountEnabled || currentUser?.desktopPushEnabled) &&
                           desktopPush?.permission !== 'denied' ? (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-subtle text-accent border border-accent-border">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                              theme === 'light'
+                                ? 'bg-amber-100 text-amber-900 border-amber-300'
+                                : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                            }`}
+                          >
                             Enabled in account — click to activate on this browser
                           </span>
                         ) : null}
@@ -545,10 +557,14 @@ export const SettingsView: React.FC = () => {
 
                   {pushFeedback && (
                     <div
-                      className={`px-3.5 py-2.5 rounded-xl border text-xs flex items-center gap-2 ${
+                      className={`px-3.5 py-2.5 rounded-xl border text-xs font-medium flex items-center gap-2 ${
                         pushFeedback.type === 'success'
-                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                          : 'bg-red-500/10 border-red-500/30 text-red-300'
+                          ? theme === 'light'
+                            ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                            : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                          : theme === 'light'
+                            ? 'bg-red-50 border-red-300 text-red-800'
+                            : 'bg-red-500/10 border-red-500/30 text-red-300'
                       }`}
                     >
                       {pushFeedback.type === 'success' ? (
@@ -561,14 +577,36 @@ export const SettingsView: React.FC = () => {
                   )}
                 </div>
 
-                <div className="pt-2 flex justify-end">
+                <div className="pt-2 flex flex-wrap items-center justify-end gap-3">
+                  {savedNotice && (
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold ${
+                        theme === 'light'
+                          ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                          : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      Preferences saved
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={handleSave}
-                    className="crest-btn-primary px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                    disabled={savingPrefs}
+                    className="crest-btn-primary px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    <Check className="w-3.5 h-3.5" />
-                    Save Preferences
+                    {savingPrefs ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        Saving...
+                      </>
+                    ) : (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        Save Preferences
+                      </>
+                    )}
                   </button>
                 </div>
               </div>
@@ -595,7 +633,11 @@ export const SettingsView: React.FC = () => {
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                     Access Enforcement
                   </span>
-                  <p className="mt-1 text-xs font-semibold text-emerald-300">
+                  <p
+                    className={`mt-1 text-xs font-semibold ${
+                      theme === 'light' ? 'text-emerald-700' : 'text-emerald-300'
+                    }`}
+                  >
                     Server-Verified HTTP-Only JWT
                   </p>
                 </div>
@@ -630,8 +672,12 @@ export const SettingsView: React.FC = () => {
                 <div
                   className={`flex items-start gap-2.5 px-4 py-3 rounded-xl border text-xs font-medium ${
                     pwFeedback.type === 'success'
-                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                      : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                      ? theme === 'light'
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                        : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                      : theme === 'light'
+                        ? 'bg-rose-50 border-rose-300 text-rose-800'
+                        : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
                   }`}
                 >
                   {pwFeedback.type === 'success' ? (
@@ -750,7 +796,13 @@ export const SettingsView: React.FC = () => {
                       </span>
                       <span
                         className={`font-semibold ${
-                          passwordState.allSatisfied ? 'text-emerald-300' : 'text-accent'
+                          passwordState.allSatisfied
+                            ? theme === 'light'
+                              ? 'text-emerald-700'
+                              : 'text-emerald-300'
+                            : theme === 'light'
+                              ? 'text-brand'
+                              : 'text-accent'
                         }`}
                       >
                         {passwordState.strengthLabel}
@@ -761,12 +813,20 @@ export const SettingsView: React.FC = () => {
                         <div
                           key={r.id}
                           className={`flex items-center gap-1.5 text-[11px] ${
-                            r.satisfied ? 'text-emerald-300' : 'text-muted'
+                            r.satisfied
+                              ? theme === 'light'
+                                ? 'text-emerald-700'
+                                : 'text-emerald-300'
+                              : 'text-muted'
                           }`}
                         >
                           <CheckCircle2
                             className={`w-3.5 h-3.5 shrink-0 ${
-                              r.satisfied ? 'text-emerald-400' : 'text-muted/40'
+                              r.satisfied
+                                ? theme === 'light'
+                                  ? 'text-emerald-600'
+                                  : 'text-emerald-400'
+                                : 'text-muted/40'
                             }`}
                           />
                           <span>{r.label}</span>
@@ -785,12 +845,24 @@ export const SettingsView: React.FC = () => {
                       <div className="flex items-center gap-2 flex-wrap">
                         <p className="text-sm font-medium text-ink">Desktop Push Notifications</p>
                         {desktopPush?.subscribed ? (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-accent-soft text-accent border border-accent-border">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                              theme === 'light'
+                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                            }`}
+                          >
                             Active
                           </span>
                         ) : (desktopPush?.accountEnabled || currentUser?.desktopPushEnabled) &&
                           desktopPush?.permission !== 'denied' ? (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-subtle text-accent border border-accent-border">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                              theme === 'light'
+                                ? 'bg-amber-100 text-amber-900 border-amber-300'
+                                : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                            }`}
+                          >
                             Enabled in account — click to activate on this browser
                           </span>
                         ) : null}
@@ -857,10 +929,14 @@ export const SettingsView: React.FC = () => {
 
                   {pushFeedback && (
                     <div
-                      className={`px-3.5 py-2.5 rounded-xl border text-xs flex items-center gap-2 ${
+                      className={`px-3.5 py-2.5 rounded-xl border text-xs font-medium flex items-center gap-2 ${
                         pushFeedback.type === 'success'
-                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                          : 'bg-red-500/10 border-red-500/30 text-red-300'
+                          ? theme === 'light'
+                            ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                            : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                          : theme === 'light'
+                            ? 'bg-red-50 border-red-300 text-red-800'
+                            : 'bg-red-500/10 border-red-500/30 text-red-300'
                       }`}
                     >
                       {pushFeedback.type === 'success' ? (
