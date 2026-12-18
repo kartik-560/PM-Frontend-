@@ -16,6 +16,7 @@ import {
   FileSpreadsheet,
   FileImage,
   File as FileIcon,
+  Video,
   AlertCircle,
   AlertTriangle,
   Loader2,
@@ -751,7 +752,8 @@ export const IssueDetailView: React.FC = () => {
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {attachments.map((att) => {
-                  const isImage = att.fileType === 'IMAGE' || att.mimeType.startsWith('image/');
+                  const isVideo = att.fileType === 'VIDEO' || att.mimeType.startsWith('video/');
+                  const isImage = !isVideo && (att.fileType === 'IMAGE' || att.mimeType.startsWith('image/'));
                   const isPdf =
                     att.mimeType === 'application/pdf' ||
                     att.fileName.toLowerCase().endsWith('.pdf');
@@ -768,7 +770,16 @@ export const IssueDetailView: React.FC = () => {
                       key={att.id}
                       className="group bg-surface-subtle border border-line rounded-xl overflow-hidden flex flex-col"
                     >
-                      {isImage ? (
+                      {isVideo ? (
+                        <div className="bg-black border-b border-line">
+                          <video
+                            src={previewUrl}
+                            controls
+                            preload="metadata"
+                            className="w-full max-h-80 rounded-t-lg bg-black"
+                          />
+                        </div>
+                      ) : isImage ? (
                         <button
                           type="button"
                           onClick={() => setSelectedEvidence(att)}
@@ -805,7 +816,9 @@ export const IssueDetailView: React.FC = () => {
 
                       <div className="p-3 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
-                          {isImage ? (
+                          {isVideo ? (
+                            <Video className="w-4 h-4 text-accent shrink-0" />
+                          ) : isImage ? (
                             <FileImage className="w-4 h-4 text-brand shrink-0" />
                           ) : isPdf ? (
                             <FileText className="w-4 h-4 text-rose-500 shrink-0" />

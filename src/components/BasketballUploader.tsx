@@ -15,7 +15,7 @@ import {
    Constants & types shared with RaiseIssueModal
    ═══════════════════════════════════════════════════ */
 export const MAX_EVIDENCE_SIZE_BYTES = 5 * 1024 * 1024;
-export const MAX_EVIDENCE_FILES = 10;
+export const MAX_EVIDENCE_FILES = 5;
 
 const ALLOWED_EXTENSIONS = new Set([
   'png', 'jpg', 'jpeg', 'webp',
@@ -34,6 +34,13 @@ export interface BasketballUploaderProps {
   setEvidenceFiles: React.Dispatch<React.SetStateAction<SelectedEvidenceFile[]>>;
   setFormError: (msg: string | null) => void;
   isSubmitting?: boolean;
+  maxFiles?: number;
+  maxSizeMB?: number;
+  accept?: string;
+  acceptedTypesLabel?: string;
+  label?: string;
+  showHeader?: boolean;
+  existingCount?: number;
 }
 
 /* ═══════════════════════════════════════════════════
@@ -116,6 +123,13 @@ export const BasketballUploader: React.FC<BasketballUploaderProps> = ({
   setEvidenceFiles,
   setFormError,
   isSubmitting = false,
+  maxFiles = MAX_EVIDENCE_FILES,
+  maxSizeMB = 5,
+  accept = '.png,.jpg,.jpeg,.webp,.pdf,.txt,.doc,.docx,.xls,.xlsx,image/png,image/jpeg,image/webp,application/pdf,text/plain,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  acceptedTypesLabel = 'PNG, JPG, WEBP, PDF, DOC, XLS, TXT',
+  label = 'Proof Files / Images',
+  showHeader = true,
+  existingCount = 0,
 }) => {
   const [isDragging, setIsDragging] = useState(false);
   const [isSwishing, setIsSwishing] = useState(false);
@@ -216,9 +230,10 @@ export const BasketballUploader: React.FC<BasketballUploaderProps> = ({
       const filesArray = Array.from(incomingFiles);
       const newItems: SelectedEvidenceFile[] = [];
 
-      if (evidenceFiles.length + filesArray.length > MAX_EVIDENCE_FILES) {
+      const maxBytes = maxSizeMB * 1024 * 1024;
+      if (existingCount + evidenceFiles.length + filesArray.length > maxFiles) {
         setFormError(
-          `You can attach a maximum of ${MAX_EVIDENCE_FILES} files. Please select fewer attachments.`
+          `You can attach a maximum of ${maxFiles} files. Please select fewer attachments.`
         );
         return false;
       }
@@ -228,9 +243,9 @@ export const BasketballUploader: React.FC<BasketballUploaderProps> = ({
         let error: string | undefined;
 
         if (!ALLOWED_EXTENSIONS.has(ext)) {
-          error = `.${ext || 'unknown'} format not supported. Supported: PNG, JPG, WEBP, PDF, TXT, DOC, DOCX, XLS, XLSX.`;
-        } else if (file.size > MAX_EVIDENCE_SIZE_BYTES) {
-          error = `Exceeds 5 MB limit (${formatFileSize(file.size)}).`;
+          error = `.${ext || 'unknown'} format not supported. Supported: ${acceptedTypesLabel}.`;
+        } else if (file.size > maxBytes) {
+          error = `Exceeds ${maxSizeMB} MB limit (${formatFileSize(file.size)}).`;
         }
 
         const isDuplicate = evidenceFiles.some(
@@ -253,7 +268,7 @@ export const BasketballUploader: React.FC<BasketballUploaderProps> = ({
       }
       return true;
     },
-    [evidenceFiles, setEvidenceFiles, setFormError]
+    [evidenceFiles, setEvidenceFiles, setFormError, maxFiles, maxSizeMB, acceptedTypesLabel, existingCount]
   );
 
   // ──────────── GSAP Swish Choreography (Up to 3 Staggered Shots) ────────────
@@ -508,21 +523,23 @@ export const BasketballUploader: React.FC<BasketballUploaderProps> = ({
   return (
     <div>
       {/* Header with High-Contrast Label & File Count */}
-      <div className="flex items-center justify-between mb-1.5">
-        <label className="block text-xs font-semibold text-ink">
-          Proof / Evidence <span className="text-muted font-normal">(Optional)</span>
-        </label>
-        <span className="text-[11px] text-muted font-medium tabular-nums">
-          {evidenceFiles.length} of {MAX_EVIDENCE_FILES} files
-        </span>
-      </div>
+      {showHeader && (
+        <div className="flex items-center justify-between mb-1.5">
+          <label className="block text-xs font-semibold text-ink">
+            {label} <span className="text-muted font-normal">(Optional)</span>
+          </label>
+          <span className="text-[11px] text-muted font-medium tabular-nums">
+            {existingCount + evidenceFiles.length} of {maxFiles} files
+          </span>
+        </div>
+      )}
 
       {/* Hidden native input */}
       <input
         ref={fileInputRef}
         type="file"
         multiple
-        accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,.doc,.docx,.xls,.xlsx,image/png,image/jpeg,image/webp,application/pdf,text/plain,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        accept={accept}
         onChange={handleFileInputChange}
         className="hidden"
       />
@@ -813,9 +830,9 @@ export const BasketballUploader: React.FC<BasketballUploaderProps> = ({
           </p>
           <p className="text-[11px] text-muted">
             Supports{' '}
-            <span className="text-ink/80 font-medium">PNG, JPG, WEBP, PDF, DOC, XLS, TXT</span>{' '}
-            &bull; Max <span className="tabular-nums text-ink/80 font-medium">5 MB</span> each &bull; Up to{' '}
-            <span className="tabular-nums text-ink/80 font-medium">{MAX_EVIDENCE_FILES} files</span>
+            <span className="text-ink/80 font-medium">{acceptedTypesLabel}</span>{' '}
+            &bull; Max <span className="tabular-nums text-ink/80 font-medium">{maxSizeMB} MB</span> each &bull; Up to{' '}
+            <span className="tabular-nums text-ink/80 font-medium">{maxFiles} files</span>
           </p>
         </div>
       </div>

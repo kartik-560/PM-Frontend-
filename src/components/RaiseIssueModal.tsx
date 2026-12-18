@@ -18,6 +18,10 @@ import {
   BasketballUploader,
   type SelectedEvidenceFile,
 } from './BasketballUploader.tsx';
+import {
+  ProofVideoUploader,
+  type ProofVideoItem,
+} from './ProofVideoUploader.tsx';
 
 const MAX_PROOF_IMAGES = 5;
 
@@ -49,6 +53,7 @@ export const RaiseIssueModal: React.FC<RaiseIssueModalProps> = ({
   const [detail, setDetail] = useState<string>('');
   const [stepsToReproduce, setStepsToReproduce] = useState<string>('');
   const [evidenceFiles, setEvidenceFiles] = useState<SelectedEvidenceFile[]>([]);
+  const [proofVideos, setProofVideos] = useState<ProofVideoItem[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [previewExistingAtt, setPreviewExistingAtt] = useState<IssueAttachment | null>(null);
@@ -56,10 +61,17 @@ export const RaiseIssueModal: React.FC<RaiseIssueModalProps> = ({
 
   const submittingRef = useRef<boolean>(false);
   const isEditMode = Boolean(editingIssue);
+  const existingVideosCount =
+    isEditMode && editingIssue
+      ? (editingIssue.attachments || []).filter(
+          (a) => a.fileType === 'VIDEO' || a.mimeType.startsWith('video/')
+        ).length
+      : 0;
   const existingAttachmentsCount =
-    isEditMode && editingIssue ? editingIssue.attachments?.length || 0 : 0;
+    isEditMode && editingIssue ? (editingIssue.attachments?.length || 0) - existingVideosCount : 0;
   const remainingProofSlots = Math.max(0, MAX_PROOF_IMAGES - existingAttachmentsCount);
   const totalProofCount = existingAttachmentsCount + evidenceFiles.length;
+  const isUploadingVideo = proofVideos.some((v) => v.status === 'uploading');
 
   const handleEvidenceFilesChange: React.Dispatch<
     React.SetStateAction<SelectedEvidenceFile[]>
@@ -100,6 +112,7 @@ export const RaiseIssueModal: React.FC<RaiseIssueModalProps> = ({
       setDetail(editingIssue.detail);
       setStepsToReproduce(editingIssue.stepsToReproduce || '');
       setEvidenceFiles([]);
+      setProofVideos([]);
     } else {
       const defaultProject = fixedProjectId || initialProjectId || projects[0]?.id || '';
       setProjectId(defaultProject);
@@ -110,6 +123,7 @@ export const RaiseIssueModal: React.FC<RaiseIssueModalProps> = ({
       setDetail('');
       setStepsToReproduce('');
       setEvidenceFiles([]);
+      setProofVideos([]);
     }
   }, [isOpen, editingIssue, fixedProjectId, initialProjectId, projects]);
 
@@ -124,6 +138,15 @@ export const RaiseIssueModal: React.FC<RaiseIssueModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+
+    if (isUploadingVideo) {
+      setFormError('Please wait for proof video upload to finish.');
+      return;
+    }
+    if (proofVideos.some((v) => v.status === 'error')) {
+      setFormError('Please remove failed proof video uploads before submitting.');
+      return;
+    }
 
     if (!projectId) {
       setFormError('Please select a project for this issue.');
@@ -185,6 +208,12 @@ export const RaiseIssueModal: React.FC<RaiseIssueModalProps> = ({
         evidenceFiles.forEach((ef) => {
           formData.append('evidence', ef.file);
         });
+        const uploadedVideos = proofVideos
+          .filter((v) => v.status === 'uploaded' && v.uploaded)
+          .map((v) => v.uploaded!);
+        if (uploadedVideos.length > 0) {
+          formData.append('videos', JSON.stringify(uploadedVideos));
+        }
 
         res = await apiFetch('/api/issues', {
           method: 'POST',
@@ -197,18 +226,25 @@ export const RaiseIssueModal: React.FC<RaiseIssueModalProps> = ({
         throw new Error(data.error || (isEditMode ? 'Failed to update issue' : 'Failed to raise issue'));
       }
 
-      if (isEditMode && editingIssue && evidenceFiles.length > 0) {
+      const uploadedVideos = proofVideos
+        .filter((v) => v.status === 'uploaded' && v.uploaded)
+        .map((v) => v.uploaded!);
+
+      if (isEditMode && editingIssue && (evidenceFiles.length > 0 || uploadedVideos.length > 0)) {
         const uploadForm = new FormData();
         evidenceFiles.forEach((ef) => {
           uploadForm.append('evidence', ef.file);
         });
+        if (uploadedVideos.length > 0) {
+          uploadForm.append('videos', JSON.stringify(uploadedVideos));
+        }
         const uploadRes = await apiFetch(`/api/issues/${editingIssue.id}/attachments`, {
           method: 'POST',
           body: uploadForm,
         });
         const uploadData = await uploadRes.json().catch(() => ({}));
         if (!uploadRes.ok) {
-          throw new Error(uploadData.error || 'Failed to upload additional proof images');
+          throw new Error(uploadData.error || 'Failed to upload additional proof attachments');
         }
         if (Array.isArray(uploadData.attachments)) {
           data.attachments = [...(data.attachments || editingIssue.attachments || []), ...uploadData.attachments];
@@ -225,6 +261,7 @@ export const RaiseIssueModal: React.FC<RaiseIssueModalProps> = ({
       setDetail('');
       setStepsToReproduce('');
       setEvidenceFiles([]);
+      setProofVideos([]);
       setFormError(null);
 
       onSuccess(data);
@@ -415,30 +452,34 @@ export const RaiseIssueModal: React.FC<RaiseIssueModalProps> = ({
             </p>
           </div>
 
-          {/* Proof / Evidence Images Upload (Create & Edit mode, max 5 total) */}
+          {/* Proof / Evidence Files & Images Upload (Create & Edit mode, max 5 total) */}
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-ink">
-                Proof Images ({totalProofCount} / {MAX_PROOF_IMAGES})
-              </span>
-              <span className="text-[11px] text-muted">
-                Images only (PNG, JPG, WEBP)
-              </span>
-            </div>
-
             {totalProofCount >= MAX_PROOF_IMAGES ? (
-              <div className="p-3 rounded-xl bg-surface-subtle border border-line text-xs text-muted text-center">
-                Maximum 5 proof images attached ({MAX_PROOF_IMAGES} / {MAX_PROOF_IMAGES}).
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-ink">
+                    Proof Files / Images <span className="text-muted font-normal">(Optional)</span>
+                  </span>
+                  <span className="text-[11px] text-muted font-medium tabular-nums">
+                    {totalProofCount} of {MAX_PROOF_IMAGES} files
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-surface-subtle border border-line text-xs text-muted text-center">
+                  Maximum 5 proof files attached ({MAX_PROOF_IMAGES} of {MAX_PROOF_IMAGES}).
+                </div>
               </div>
             ) : (
-              <div className={totalProofCount >= MAX_PROOF_IMAGES ? 'pointer-events-none opacity-50' : ''}>
-                <BasketballUploader
-                  evidenceFiles={evidenceFiles}
-                  setEvidenceFiles={handleEvidenceFilesChange}
-                  setFormError={setFormError}
-                  isSubmitting={submitting}
-                />
-              </div>
+              <BasketballUploader
+                evidenceFiles={evidenceFiles}
+                setEvidenceFiles={handleEvidenceFilesChange}
+                setFormError={setFormError}
+                isSubmitting={submitting}
+                maxFiles={MAX_PROOF_IMAGES}
+                maxSizeMB={5}
+                existingCount={existingAttachmentsCount}
+                label="Proof Files / Images"
+                showHeader={true}
+              />
             )}
 
             {evidenceFiles.length > 0 && (
@@ -513,6 +554,15 @@ export const RaiseIssueModal: React.FC<RaiseIssueModalProps> = ({
             </div>
           )}
 
+            <ProofVideoUploader
+              projectId={projectId}
+              videos={proofVideos}
+              setVideos={setProofVideos}
+              setFormError={setFormError}
+              existingCount={existingVideosCount}
+              disabled={submitting}
+            />
+
           {/* Modal Footer Actions */}
           <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-line">
             <button
@@ -525,10 +575,15 @@ export const RaiseIssueModal: React.FC<RaiseIssueModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || isUploadingVideo}
               className="px-5 py-2.5 rounded-lg text-xs font-semibold bg-brand text-white hover:bg-brand-hover min-h-[44px] shadow-xs cursor-pointer active:scale-95 flex-1 sm:flex-none flex items-center justify-center gap-2 transition-all disabled:opacity-60"
             >
-              {submitting ? (
+              {isUploadingVideo ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Uploading video...</span>
+                </>
+              ) : submitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
                   <span>{isEditMode ? 'Saving...' : 'Submitting Issue...'}</span>
