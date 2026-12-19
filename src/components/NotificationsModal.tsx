@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Check, CheckCheck, X, ExternalLink, MessageSquare, AlertCircle, FileCheck, DollarSign, Trash2, UserCheck } from 'lucide-react';
+import { Bell, Check, CheckCheck, X, ExternalLink, MessageSquare, AlertCircle, FileCheck, DollarSign, Trash2, UserCheck, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
 import { getSocket } from '../lib/socket.ts';
 import { apiFetch } from '../lib/api.ts';
@@ -131,6 +131,9 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
   const navigate = useNavigate();
   const { currentUser } = useAuth();
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [removingBulk, setRemovingBulk] = useState(false);
+  const selectAllRef = useRef<HTMLInputElement | null>(null);
   const [pushState, setPushState] = useState<DesktopPushState | null>(null);
   const [enablingPush, setEnablingPush] = useState(false);
   const [pushPromptDismissed, setPushPromptDismissed] = useState(() => {
@@ -184,6 +187,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
     pendingReadSetRef.current.add(id);
     try {
       const res = await apiFetch(`/api/notifications/${id}/read`, { method: 'POST' });
+      setSelectedIds((prev) => prev.filter((sid) => sid !== id));
       if (res.ok) {
         queryClient.setQueryData(queryKeys.notifications(currentUser?.id), (old: any) => {
           if (!old) return old;
@@ -233,6 +237,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
     try {
       const res = await apiFetch(`/api/notifications/${id}`, { method: 'DELETE' });
       const resData = await res.json().catch(() => ({}));
+      setSelectedIds((prev) => prev.filter((sid) => sid !== id));
       if (res.ok) {
         queryClient.setQueryData(queryKeys.notifications(currentUser?.id), (old: any) => {
           if (!old) return old;
@@ -279,11 +284,81 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
     onClose();
   };
 
-  if (!isOpen) return null;
+  const removeSelectedNotifications = async (idsToDelete: string[]) => {
+    if (removingBulk || idsToDelete.length === 0) return;
+    setRemovingBulk(true);
+    try {
+      const res = await apiFetch('/api/notifications/bulk-delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: idsToDelete }),
+      });
+      const resData = await res.json().catch(() => ({}));
+      if (res.ok) {
+        const deletedSet = new Set(idsToDelete);
+        queryClient.setQueryData(queryKeys.notifications(currentUser?.id), (old: any) => {
+          if (!old) return old;
+          const remaining = (old.notifications || []).filter(
+            (n: NotificationItem) => !deletedSet.has(n.id)
+          );
+          return {
+            ...old,
+            notifications: remaining,
+            unreadCount:
+              typeof resData.unreadCount === 'number'
+                ? resData.unreadCount
+                : remaining.filter((n: NotificationItem) => !n.isRead).length,
+          };
+        });
+        setSelectedIds((prev) => prev.filter((id) => !deletedSet.has(id)));
+        invalidateNotificationQueries(queryClient, currentUser?.id);
+      }
+    } catch (err) {
+      console.error('Failed to bulk delete notifications:', err);
+    } finally {
+      setRemovingBulk(false);
+    }
+  };
 
   const filteredNotifications = filter === 'unread'
     ? notifications.filter((n) => !n.isRead)
     : notifications;
+
+  const visibleIds = filteredNotifications.map((n) => n.id);
+  const selectedVisibleIds = visibleIds.filter((id) => selectedIds.includes(id));
+  const allVisibleSelected =
+    visibleIds.length > 0 && selectedVisibleIds.length === visibleIds.length;
+  const someVisibleSelected =
+    selectedVisibleIds.length > 0 && selectedVisibleIds.length < visibleIds.length;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someVisibleSelected;
+    }
+  }, [someVisibleSelected]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setSelectedIds([]);
+    }
+  }, [isOpen]);
+
+  const toggleSelectAll = () => {
+    if (allVisibleSelected) {
+      const visibleSet = new Set(visibleIds);
+      setSelectedIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  };
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  if (!isOpen) return null;
 
   const groupedNotifications = groupNotificationsByDay(filteredNotifications);
 
@@ -357,28 +432,69 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
           </div>
         </div>
 
-        {/* Filter Bar */}
-        <div className="px-4 sm:px-5 py-2.5 bg-surface-subtle border-b border-line flex gap-2">
-          <button
-            onClick={() => setFilter('all')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all active:scale-95 cursor-pointer min-h-[44px] flex items-center justify-center ${
-              filter === 'all'
-                ? 'bg-surface text-ink shadow-xs'
-                : 'text-muted hover:text-ink'
-            }`}
-          >
-            All ({notifications.length})
-          </button>
-          <button
-            onClick={() => setFilter('unread')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all active:scale-95 cursor-pointer min-h-[44px] flex items-center justify-center ${
-              filter === 'unread'
-                ? 'bg-surface text-ink shadow-xs'
-                : 'text-muted hover:text-ink'
-            }`}
-          >
-            Unread ({unreadCount})
-          </button>
+        {/* Filter Bar & Bulk Selection Controls */}
+        <div className="px-4 sm:px-5 py-2.5 bg-surface-subtle border-b border-line flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                setFilter('all');
+                setSelectedIds([]);
+              }}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all active:scale-95 cursor-pointer min-h-[40px] flex items-center justify-center ${
+                filter === 'all'
+                  ? 'bg-surface text-ink shadow-xs'
+                  : 'text-muted hover:text-ink'
+              }`}
+            >
+              All ({notifications.length})
+            </button>
+            <button
+              onClick={() => {
+                setFilter('unread');
+                setSelectedIds([]);
+              }}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all active:scale-95 cursor-pointer min-h-[40px] flex items-center justify-center ${
+                filter === 'unread'
+                  ? 'bg-surface text-ink shadow-xs'
+                  : 'text-muted hover:text-ink'
+              }`}
+            >
+              Unread ({unreadCount})
+            </button>
+          </div>
+
+          {filteredNotifications.length > 0 && (
+            <div className="flex items-center gap-2">
+              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink cursor-pointer select-none px-2 py-1.5 rounded-lg hover:bg-surface-hover transition-colors">
+                <input
+                  ref={selectAllRef}
+                  type="checkbox"
+                  checked={allVisibleSelected}
+                  onChange={toggleSelectAll}
+                  className="w-4 h-4 rounded accent-[var(--theme-brand)] cursor-pointer"
+                  aria-label="Select all notifications"
+                />
+                <span>Select all</span>
+              </label>
+
+              {selectedVisibleIds.length > 0 && (
+                <button
+                  type="button"
+                  disabled={removingBulk}
+                  onClick={() => void removeSelectedNotifications(selectedVisibleIds)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-danger-soft hover:opacity-90 border border-danger/30 text-danger text-xs font-semibold cursor-pointer disabled:opacity-50 transition-all"
+                  title="Remove selected notifications"
+                >
+                  {removingBulk ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-3.5 h-3.5" />
+                  )}
+                  <span>Remove ({selectedVisibleIds.length})</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Dismissible Background Desktop Push Prompt */}
@@ -455,15 +571,26 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
                 </div>
                 {group.items.map((item) => {
                   const ts = formatNotificationTimestamp(item.createdAt);
+                  const isSelected = selectedIds.includes(item.id);
                   return (
                     <div
                       key={item.id}
                       className={`p-3 sm:p-3.5 rounded-xl border transition-all flex items-start gap-2.5 sm:gap-3 ${
-                        item.isRead
-                          ? 'bg-surface/70 border-line text-muted'
-                          : 'bg-surface border-accent/40 shadow-xs'
+                        isSelected
+                          ? 'bg-accent-soft/25 border-brand/50 shadow-xs'
+                          : item.isRead
+                            ? 'bg-surface/70 border-line text-muted'
+                            : 'bg-surface border-accent/40 shadow-xs'
                       }`}
                     >
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelectOne(item.id)}
+                        aria-label={`Select notification: ${item.title}`}
+                        className="mt-2.5 w-4 h-4 rounded accent-[var(--theme-brand)] cursor-pointer shrink-0"
+                      />
+
                       <div className="mt-0.5 p-2 rounded-lg bg-surface-subtle shrink-0">
                         {getIcon(item.type)}
                       </div>

@@ -9,10 +9,10 @@ import {
   Calendar,
   Clock,
   ClipboardList,
-  CheckCircle2,
-  AlertTriangle,
   X,
   Loader2,
+  SlidersHorizontal,
+  MoreVertical,
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Task, TaskPriority, TaskState } from '../types.ts';
@@ -36,17 +36,58 @@ const GENERAL_CATEGORIES = [
 ] as const;
 
 const PRIORITY_BADGE: Record<TaskPriority, string> = {
-  High: 'bg-danger-soft text-danger border-danger/30',
-  Normal: 'bg-surface-subtle text-ink border-line',
-  Low: 'bg-surface-subtle text-muted border-line',
+  High: 'bg-amber-50 text-amber-700 border-amber-200 [[data-theme="dark"]_&]:bg-amber-500/15 [[data-theme="dark"]_&]:text-amber-300 [[data-theme="dark"]_&]:border-amber-500/30',
+  Normal: 'bg-slate-100 text-slate-600 border-slate-200 [[data-theme="dark"]_&]:bg-slate-500/15 [[data-theme="dark"]_&]:text-slate-300 [[data-theme="dark"]_&]:border-slate-500/30',
+  Low: 'bg-zinc-50 text-zinc-500 border-zinc-200 [[data-theme="dark"]_&]:bg-zinc-500/15 [[data-theme="dark"]_&]:text-zinc-400 [[data-theme="dark"]_&]:border-zinc-500/30',
 };
 
 const STATE_OPTIONS: { value: TaskState; label: string }[] = [
-  { value: 'Not started', label: 'Not started' },
-  { value: 'In progress', label: 'In progress' },
+  { value: 'Not started', label: 'Not Started' },
+  { value: 'In progress', label: 'In Progress' },
   { value: 'Blocked', label: 'Blocked' },
   { value: 'Completed', label: 'Completed' },
 ];
+
+function getStateSelectClasses(state: TaskState): string {
+  if (state === 'Completed') {
+    return '[&>button]:!bg-emerald-50 [&>button]:!text-emerald-700 [&>button]:!border-emerald-200 [[data-theme="dark"]_&]:[&>button]:!bg-emerald-500/15 [[data-theme="dark"]_&]:[&>button]:!text-emerald-300 [[data-theme="dark"]_&]:[&>button]:!border-emerald-500/30';
+  }
+  if (state === 'In progress') {
+    return '[&>button]:!bg-blue-50 [&>button]:!text-blue-700 [&>button]:!border-blue-200 [[data-theme="dark"]_&]:[&>button]:!bg-blue-500/15 [[data-theme="dark"]_&]:[&>button]:!text-blue-300 [[data-theme="dark"]_&]:[&>button]:!border-blue-500/30';
+  }
+  if (state === 'Blocked') {
+    return '[&>button]:!bg-red-50 [&>button]:!text-red-700 [&>button]:!border-red-200 [[data-theme="dark"]_&]:[&>button]:!bg-red-500/15 [[data-theme="dark"]_&]:[&>button]:!text-red-300 [[data-theme="dark"]_&]:[&>button]:!border-red-500/30';
+  }
+  return '[&>button]:!bg-slate-100 [&>button]:!text-slate-600 [&>button]:!border-slate-200 [[data-theme="dark"]_&]:[&>button]:!bg-slate-500/15 [[data-theme="dark"]_&]:[&>button]:!text-slate-300 [[data-theme="dark"]_&]:[&>button]:!border-slate-500/30';
+}
+
+function formatHumanDueDate(
+  iso?: string | null,
+  isCompleted?: boolean
+): { text: string; isOverdue: boolean } {
+  if (!iso) return { text: '—', isOverdue: false };
+  const raw = new Date(iso);
+  if (Number.isNaN(raw.getTime())) return { text: '—', isOverdue: false };
+
+  const target = new Date(raw.getFullYear(), raw.getMonth(), raw.getDate());
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round((target.getTime() - today.getTime()) / 86400000);
+  const shortDate = target.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+  if (!isCompleted && diffDays < 0) {
+    return { text: `${shortDate} · ${Math.abs(diffDays)}d overdue`, isOverdue: true };
+  }
+  return { text: shortDate, isOverdue: false };
+}
+
+function getUrgencyRank(task: Task): number {
+  if (task.state === 'Completed') return 4;
+  if (isTaskOverdue(task)) return 0;
+  if (task.state === 'Blocked') return 1;
+  if (task.state === 'In progress') return 2;
+  return 3;
+}
 
 type TaskFrequency = 'ONE_TIME' | 'DAILY' | 'WEEKLY';
 
@@ -95,10 +136,18 @@ export const GeneralTasksView: React.FC = () => {
   const [stateFilter, setStateFilter] = useState<string>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [assignedToMe, setAssignedToMe] = useState(false);
-  const [dateField, setDateField] = useState<'createdAt' | 'dueDate'>('createdAt');
+  const [dateField, setDateField] = useState<'createdAt' | 'dueDate'>('dueDate');
   const [datePreset, setDatePreset] = useState<'all' | 'today' | 'last_7_days' | 'this_month' | 'overdue' | 'custom'>('all');
+  const [sortBy, setSortBy] = useState<'urgency' | 'dueDate' | 'createdAt'>('urgency');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [showMobileFilterSheet, setShowMobileFilterSheet] = useState(false);
+  const [draftCategoryFilter, setDraftCategoryFilter] = useState('ALL');
+  const [draftStateFilter, setDraftStateFilter] = useState('ALL');
+  const [draftSortBy, setDraftSortBy] = useState<'urgency' | 'dueDate' | 'createdAt'>('urgency');
+  const [draftDatePreset, setDraftDatePreset] = useState<'all' | 'today' | 'last_7_days' | 'this_month' | 'overdue' | 'custom'>('all');
+  const [draftAssignedToMe, setDraftAssignedToMe] = useState(false);
+  const [openMobileMenuId, setOpenMobileMenuId] = useState<string | null>(null);
 
   const [showModal, setShowModal] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
@@ -167,11 +216,11 @@ export const GeneralTasksView: React.FC = () => {
     error: tasksError,
   } = useTasksQuery(currentUser?.id, {
     scope: 'general',
-    state: stateFilter,
+    state: 'ALL',
     category: categoryFilter,
     assignedToMe,
     dateField,
-    datePreset,
+    datePreset: datePreset === 'overdue' ? 'all' : datePreset,
     fromDate: datePreset === 'custom' ? fromDate : undefined,
     toDate: datePreset === 'custom' ? toDate : undefined,
     search: debouncedSearch,
@@ -200,6 +249,28 @@ export const GeneralTasksView: React.FC = () => {
     const overdue = tasks.filter((t) => isTaskOverdue(t)).length;
     return { total, inProgress, completed, overdue };
   }, [tasks]);
+
+  // Client-side status/overdue filtering + sorting (keeps KPI strip counts intact across clicks)
+  const sortedTasks = useMemo(() => {
+    const filtered = tasks.filter((t) => {
+      if (stateFilter !== 'ALL' && t.state !== stateFilter) return false;
+      if (datePreset === 'overdue' && !isTaskOverdue(t)) return false;
+      return true;
+    });
+    return filtered.sort((a, b) => {
+      if (sortBy === 'urgency') {
+        const rankDiff = getUrgencyRank(a) - getUrgencyRank(b);
+        if (rankDiff !== 0) return rankDiff;
+      } else if (sortBy === 'createdAt') {
+        const aCreated = new Date(a.createdAt || 0).getTime();
+        const bCreated = new Date(b.createdAt || 0).getTime();
+        if (bCreated !== aCreated) return bCreated - aCreated;
+      }
+      const aDue = a.plannedEnd ? new Date(a.plannedEnd).getTime() : Number.MAX_SAFE_INTEGER;
+      const bDue = b.plannedEnd ? new Date(b.plannedEnd).getTime() : Number.MAX_SAFE_INTEGER;
+      return aDue - bDue;
+    });
+  }, [tasks, stateFilter, datePreset, sortBy]);
 
   const openCreateModal = () => {
     setEditingTask(null);
@@ -443,8 +514,37 @@ export const GeneralTasksView: React.FC = () => {
     return canManageAllGeneralTasks || task.createdById === currentUser?.id;
   };
 
+  const activeMobileFilterCount = [
+    categoryFilter !== 'ALL',
+    stateFilter !== 'ALL',
+    sortBy !== 'urgency',
+    datePreset !== 'all',
+    assignedToMe,
+  ].filter(Boolean).length;
+
+  const openMobileFilterSheet = () => {
+    setDraftCategoryFilter(categoryFilter);
+    setDraftStateFilter(stateFilter);
+    setDraftSortBy(sortBy);
+    setDraftDatePreset(datePreset);
+    setDraftAssignedToMe(assignedToMe);
+    setShowMobileFilterSheet(true);
+  };
+
+  const resetAllFilters = () => {
+    setSearchQuery('');
+    setStateFilter('ALL');
+    setCategoryFilter('ALL');
+    setAssignedToMe(false);
+    setDateField('dueDate');
+    setDatePreset('all');
+    setSortBy('urgency');
+    setFromDate('');
+    setToDate('');
+  };
+
   return (
-    <div className="space-y-5 sm:space-y-6 pb-20 sm:pb-24 max-w-full">
+    <div className="space-y-3 sm:space-y-5 pb-24 lg:pb-8 max-w-full">
       {toast && (
         <div
           className={`fixed top-16 right-4 left-4 sm:left-auto z-50 p-4 rounded-2xl shadow-xl border max-w-md text-xs font-semibold flex items-center justify-between gap-3 bg-surface ${
@@ -460,134 +560,303 @@ export const GeneralTasksView: React.FC = () => {
         </div>
       )}
 
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Compact Header */}
+      <div className="flex items-center justify-between gap-2 py-1 lg:py-2">
         <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-bold text-ink tracking-tight">General Tasks</h1>
-          <p className="text-xs sm:text-sm text-muted mt-0.5">
+          <h1 className="text-xl sm:text-2xl font-bold text-ink tracking-tight truncate">
+            General Tasks
+          </h1>
+          <p className="hidden sm:block text-xs sm:text-sm text-muted mt-0.5">
             Management, Scrum coordination, and non-project operational work
           </p>
         </div>
         <button
           type="button"
           onClick={openCreateModal}
-          className="crest-btn-primary w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 min-h-[44px] cursor-pointer shrink-0"
+          className="crest-btn-primary px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl text-sm sm:text-xs font-semibold shadow-sm flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
         >
           <Plus className="w-4 h-4" />
-          New Task
+          <span className="sm:hidden">New</span>
+          <span className="hidden sm:inline">New Task</span>
         </button>
       </div>
 
-      {/* Compact KPI Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="crest-surface p-4 rounded-2xl border border-line bg-surface">
-          <div className="flex items-center justify-between text-xs text-muted font-medium">
-            <span>Total</span>
-            <ClipboardList className="w-4 h-4 text-accent" />
-          </div>
-          <p className="text-2xl font-bold text-ink mt-1 tabular-nums">{kpis.total}</p>
-        </div>
-        <div className="crest-surface p-4 rounded-2xl border border-line bg-surface">
-          <div className="flex items-center justify-between text-xs text-muted font-medium">
-            <span>In Progress</span>
-            <Clock className="w-4 h-4 text-accent" />
-          </div>
-          <p className="text-2xl font-bold text-ink mt-1 tabular-nums">{kpis.inProgress}</p>
-        </div>
-        <div className="crest-surface p-4 rounded-2xl border border-line bg-surface">
-          <div className="flex items-center justify-between text-xs text-muted font-medium">
-            <span>Completed</span>
-            <CheckCircle2 className="w-4 h-4 text-success" />
-          </div>
-          <p className="text-2xl font-bold text-ink mt-1 tabular-nums">{kpis.completed}</p>
-        </div>
-        <div className="crest-surface p-4 rounded-2xl border border-line bg-surface">
-          <div className="flex items-center justify-between text-xs text-muted font-medium">
-            <span>Overdue</span>
-            <AlertTriangle className="w-4 h-4 text-danger" />
-          </div>
-          <p className="text-2xl font-bold text-ink mt-1 tabular-nums">{kpis.overdue}</p>
-        </div>
+      {/* Mobile Compact Wrapping Metric Pills (< lg) */}
+      <div className="lg:hidden flex flex-wrap gap-1.5">
+        {[
+          {
+            id: 'total',
+            label: 'Total',
+            value: kpis.total,
+            dot: 'bg-brand',
+            active: stateFilter === 'ALL' && datePreset !== 'overdue',
+            valueClass: 'text-ink',
+            onClick: () => {
+              setStateFilter('ALL');
+              if (datePreset === 'overdue') setDatePreset('all');
+            },
+          },
+          {
+            id: 'in-progress',
+            label: 'In Progress',
+            value: kpis.inProgress,
+            dot: 'bg-blue-500',
+            active: stateFilter === 'In progress',
+            valueClass: 'text-blue-600 [[data-theme="dark"]_&]:text-blue-400',
+            onClick: () => {
+              setStateFilter((prev) => (prev === 'In progress' ? 'ALL' : 'In progress'));
+              if (datePreset === 'overdue') setDatePreset('all');
+            },
+          },
+          {
+            id: 'completed',
+            label: 'Completed',
+            value: kpis.completed,
+            dot: 'bg-emerald-600',
+            active: stateFilter === 'Completed',
+            valueClass: 'text-emerald-700 [[data-theme="dark"]_&]:text-emerald-400',
+            onClick: () => {
+              setStateFilter((prev) => (prev === 'Completed' ? 'ALL' : 'Completed'));
+              if (datePreset === 'overdue') setDatePreset('all');
+            },
+          },
+          {
+            id: 'overdue',
+            label: 'Overdue',
+            value: kpis.overdue,
+            dot: 'bg-red-600',
+            active: datePreset === 'overdue',
+            valueClass:
+              kpis.overdue > 0 ? 'text-red-600 [[data-theme="dark"]_&]:text-red-400' : 'text-ink',
+            onClick: () => {
+              setDateField('dueDate');
+              setDatePreset((prev) => (prev === 'overdue' ? 'all' : 'overdue'));
+              setStateFilter('ALL');
+            },
+          },
+        ].map((kpi) => (
+          <button
+            key={kpi.id}
+            type="button"
+            onClick={kpi.onClick}
+            className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors cursor-pointer bg-surface ${
+              kpi.active
+                ? 'border-brand ring-1 ring-brand/40 bg-accent-soft/45'
+                : 'border-line hover:bg-surface-hover/60'
+            }`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${kpi.dot}`} />
+            <span className="text-muted">{kpi.label} ·</span>
+            <span className={`font-bold tabular-nums ${kpi.valueClass}`}>{kpi.value}</span>
+          </button>
+        ))}
       </div>
 
-      {/* Filter Toolbar */}
-      <div className="crest-surface p-3.5 sm:p-4 rounded-2xl border border-line bg-surface space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
+      {/* Desktop Slim Horizontal Clickable Metric Bar (lg+) */}
+      <div className="hidden lg:grid lg:grid-cols-4 bg-surface border border-line rounded-xl overflow-hidden divide-x divide-line">
+        {[
+          {
+            id: 'total',
+            label: 'Total',
+            value: kpis.total,
+            dot: 'bg-brand',
+            active: stateFilter === 'ALL' && datePreset !== 'overdue',
+            valueClass: 'text-ink',
+            onClick: () => {
+              setStateFilter('ALL');
+              if (datePreset === 'overdue') setDatePreset('all');
+            },
+          },
+          {
+            id: 'in-progress',
+            label: 'In Progress',
+            value: kpis.inProgress,
+            dot: 'bg-blue-500',
+            active: stateFilter === 'In progress',
+            valueClass: 'text-blue-600 [[data-theme="dark"]_&]:text-blue-400',
+            onClick: () => {
+              setStateFilter((prev) => (prev === 'In progress' ? 'ALL' : 'In progress'));
+              if (datePreset === 'overdue') setDatePreset('all');
+            },
+          },
+          {
+            id: 'completed',
+            label: 'Completed',
+            value: kpis.completed,
+            dot: 'bg-emerald-600',
+            active: stateFilter === 'Completed',
+            valueClass: 'text-emerald-700 [[data-theme="dark"]_&]:text-emerald-400',
+            onClick: () => {
+              setStateFilter((prev) => (prev === 'Completed' ? 'ALL' : 'Completed'));
+              if (datePreset === 'overdue') setDatePreset('all');
+            },
+          },
+          {
+            id: 'overdue',
+            label: 'Overdue',
+            value: kpis.overdue,
+            dot: 'bg-red-600',
+            active: datePreset === 'overdue',
+            valueClass:
+              kpis.overdue > 0 ? 'text-red-600 [[data-theme="dark"]_&]:text-red-400' : 'text-ink',
+            onClick: () => {
+              setDateField('dueDate');
+              setDatePreset((prev) => (prev === 'overdue' ? 'all' : 'overdue'));
+              setStateFilter('ALL');
+            },
+          },
+        ].map((kpi) => (
+          <button
+            key={kpi.id}
+            type="button"
+            onClick={kpi.onClick}
+            className={`px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer min-h-[44px] ${
+              kpi.active
+                ? 'bg-accent-soft/45 ring-1 ring-inset ring-brand/40'
+                : 'hover:bg-surface-hover/60'
+            }`}
+          >
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-muted uppercase tracking-wider whitespace-nowrap">
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${kpi.dot}`} />
+              <span>{kpi.label}</span>
+            </span>
+            <span className={`text-sm font-bold tabular-nums shrink-0 ${kpi.valueClass}`}>
+              {kpi.value}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {/* Mobile Single-Row Search + Filters Button (< lg) */}
+      <div className="lg:hidden flex items-center gap-2">
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search tasks..."
+            className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-surface border border-line text-xs text-ink placeholder:text-muted focus:outline-hidden focus:border-brand h-[38px]"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={openMobileFilterSheet}
+          className="h-[38px] px-3 rounded-xl bg-surface border border-line hover:bg-surface-hover text-xs font-semibold text-ink inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5 text-muted" />
+          <span>Filters</span>
+          {activeMobileFilterCount > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full bg-brand text-[var(--theme-on-brand)] text-[10px] font-bold tabular-nums leading-none">
+              {activeMobileFilterCount}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* Desktop Single-Row Filter Toolbar (lg+) */}
+      <div className="hidden lg:block space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Search */}
-          <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="relative flex-1 min-w-[180px]">
+            <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search general tasks..."
-              className="w-full pl-10 pr-4 py-2 rounded-xl bg-surface-subtle border border-line text-xs text-ink placeholder:text-muted focus:outline-hidden focus:border-brand min-h-[42px]"
+              placeholder="Search tasks..."
+              className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-surface border border-line text-xs text-ink placeholder:text-muted focus:outline-hidden focus:border-brand h-[36px]"
             />
           </div>
 
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap lg:flex-nowrap lg:items-center gap-2 shrink-0">
-            {/* Category Dropdown */}
-            <div className="w-full sm:w-44 lg:w-40 shrink-0">
-              <SoftSelect
-                value={categoryFilter}
-                onChange={(val) => setCategoryFilter(val)}
-                className="w-full [&>button]:min-h-[42px]"
-                aria-label="Filter by category"
-                options={[
-                  { value: 'ALL', label: 'All Categories' },
-                  ...GENERAL_CATEGORIES.map((c) => ({ value: c, label: c })),
-                ]}
-              />
-            </div>
+          {/* Category Dropdown */}
+          <SoftSelect
+            value={categoryFilter}
+            onChange={(val) => setCategoryFilter(val)}
+            className="w-auto min-w-[132px] [&>button]:h-[36px] [&>button]:py-1.5 [&>button]:px-3 [&>button]:whitespace-nowrap shrink-0"
+            aria-label="Filter by category"
+            options={[
+              { value: 'ALL', label: 'All Categories' },
+              ...GENERAL_CATEGORIES.map((c) => ({ value: c, label: c })),
+            ]}
+          />
 
-            {/* Date Field Dropdown */}
-            <div className="w-full sm:w-36 lg:w-32 shrink-0">
-              <SoftSelect
-                value={dateField}
-                onChange={(val) => setDateField(val as 'createdAt' | 'dueDate')}
-                className="w-full [&>button]:min-h-[42px]"
-                aria-label="Date filter field"
-                options={[
-                  { value: 'createdAt', label: 'Added Date' },
-                  { value: 'dueDate', label: 'Due Date' },
-                ]}
-              />
-            </div>
+          {/* Status Dropdown */}
+          <SoftSelect
+            value={stateFilter}
+            onChange={(val) => setStateFilter(val)}
+            className="w-auto min-w-[124px] [&>button]:h-[36px] [&>button]:py-1.5 [&>button]:px-3 [&>button]:whitespace-nowrap shrink-0"
+            aria-label="Filter by status"
+            options={[
+              { value: 'ALL', label: 'All Status' },
+              { value: 'Not started', label: 'Not Started' },
+              { value: 'In progress', label: 'In Progress' },
+              { value: 'Blocked', label: 'Blocked' },
+              { value: 'Completed', label: 'Completed' },
+            ]}
+          />
 
-            {/* Date Preset Dropdown */}
-            <div className="w-full sm:w-40 lg:w-36 shrink-0">
-              <SoftSelect
-                value={datePreset}
-                onChange={(val) =>
-                  setDatePreset(val as 'all' | 'today' | 'last_7_days' | 'this_month' | 'overdue' | 'custom')
-                }
-                className="w-full [&>button]:min-h-[42px]"
-                aria-label="Date filter preset"
-                options={[
-                  { value: 'all', label: 'All Dates' },
-                  { value: 'today', label: 'Today' },
-                  { value: 'last_7_days', label: 'Last 7 Days' },
-                  { value: 'this_month', label: 'This Month' },
-                  { value: 'overdue', label: 'Overdue' },
-                  { value: 'custom', label: 'Custom Range' },
-                ]}
-              />
-            </div>
+          {/* Sort Dropdown */}
+          <SoftSelect
+            value={sortBy}
+            onChange={(val) => setSortBy(val as 'urgency' | 'dueDate' | 'createdAt')}
+            className="w-auto min-w-[132px] [&>button]:h-[36px] [&>button]:py-1.5 [&>button]:px-3 [&>button]:whitespace-nowrap shrink-0"
+            aria-label="Sort tasks"
+            options={[
+              { value: 'urgency', label: 'Sort: Urgency' },
+              { value: 'dueDate', label: 'Sort: Due Date' },
+              { value: 'createdAt', label: 'Sort: Added Date' },
+            ]}
+          />
 
-            {/* Assigned to Me Toggle */}
+          {/* Date Range Dropdown */}
+          <SoftSelect
+            value={datePreset}
+            onChange={(val) => {
+              const next = val as 'all' | 'today' | 'last_7_days' | 'this_month' | 'overdue' | 'custom';
+              setDatePreset(next);
+              if (next === 'overdue') setDateField('dueDate');
+            }}
+            className="w-auto min-w-[124px] [&>button]:h-[36px] [&>button]:py-1.5 [&>button]:px-3 [&>button]:whitespace-nowrap shrink-0"
+            aria-label="Date filter preset"
+            options={[
+              { value: 'all', label: 'All Dates' },
+              { value: 'today', label: 'Today' },
+              { value: 'last_7_days', label: 'Last 7 Days' },
+              { value: 'this_month', label: 'This Month' },
+              { value: 'overdue', label: 'Overdue' },
+              { value: 'custom', label: 'Custom Range' },
+            ]}
+          />
+
+          {/* Assigned to Me Toggle */}
+          <button
+            type="button"
+            onClick={() => setAssignedToMe((prev) => !prev)}
+            className={`h-[36px] px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 shrink-0 border whitespace-nowrap ${
+              assignedToMe
+                ? 'bg-brand text-[var(--theme-on-brand)] border-brand shadow-2xs'
+                : 'bg-surface hover:bg-surface-hover border-line text-ink'
+            }`}
+          >
+            <UserCheck className="w-3.5 h-3.5 shrink-0" />
+            Assigned to Me
+          </button>
+
+          {(searchQuery ||
+            stateFilter !== 'ALL' ||
+            categoryFilter !== 'ALL' ||
+            assignedToMe ||
+            sortBy !== 'urgency' ||
+            datePreset !== 'all') && (
             <button
               type="button"
-              onClick={() => setAssignedToMe((prev) => !prev)}
-              className={`w-full sm:w-auto px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors min-h-[42px] cursor-pointer flex items-center justify-center gap-1.5 shrink-0 border whitespace-nowrap ${
-                assignedToMe
-                  ? 'bg-brand text-[var(--theme-on-brand)] border-brand shadow-2xs'
-                  : 'bg-surface-subtle hover:bg-surface-hover border-line text-ink'
-              }`}
+              onClick={resetAllFilters}
+              className="h-[36px] px-2.5 rounded-lg text-xs font-semibold text-accent hover:bg-surface-hover transition-colors cursor-pointer shrink-0 whitespace-nowrap"
             >
-              <UserCheck className="w-3.5 h-3.5 shrink-0" />
-              Assigned to Me
+              Reset
             </button>
-          </div>
+          )}
         </div>
 
         {/* Custom Date Range Pickers */}
@@ -599,7 +868,7 @@ export const GeneralTasksView: React.FC = () => {
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
               aria-label="From date"
-              className="px-3 py-1.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink focus:outline-hidden focus:border-brand min-h-[38px]"
+              className="px-3 py-1.5 rounded-xl bg-surface border border-line text-xs text-ink focus:outline-hidden focus:border-brand h-[36px]"
             />
             <span className="text-xs text-muted">to</span>
             <input
@@ -607,59 +876,10 @@ export const GeneralTasksView: React.FC = () => {
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
               aria-label="To date"
-              className="px-3 py-1.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink focus:outline-hidden focus:border-brand min-h-[38px]"
+              className="px-3 py-1.5 rounded-xl bg-surface border border-line text-xs text-ink focus:outline-hidden focus:border-brand h-[36px]"
             />
           </div>
         )}
-
-        {/* Status Pills + Reset */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center sm:flex-wrap gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-            {[
-              { id: 'ALL', label: 'All' },
-              { id: 'Not started', label: 'Not Started' },
-              { id: 'In progress', label: 'In Progress' },
-              { id: 'Blocked', label: 'Blocked' },
-              { id: 'Completed', label: 'Completed' },
-            ].map((pill) => (
-              <button
-                key={pill.id}
-                type="button"
-                onClick={() => setStateFilter(pill.id)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors min-h-[36px] cursor-pointer shrink-0 border ${
-                  stateFilter === pill.id
-                    ? 'bg-brand text-[var(--theme-on-brand)] border-brand shadow-2xs'
-                    : 'bg-surface-subtle hover:bg-surface-hover border-line text-muted hover:text-ink'
-                }`}
-              >
-                {pill.label}
-              </button>
-            ))}
-          </div>
-
-          {(searchQuery ||
-            stateFilter !== 'ALL' ||
-            categoryFilter !== 'ALL' ||
-            assignedToMe ||
-            datePreset !== 'all') && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('');
-                setStateFilter('ALL');
-                setCategoryFilter('ALL');
-                setAssignedToMe(false);
-                setDateField('createdAt');
-                setDatePreset('all');
-                setFromDate('');
-                setToDate('');
-              }}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-accent hover:bg-surface-hover transition-colors cursor-pointer shrink-0"
-            >
-              Reset
-            </button>
-          )}
-        </div>
       </div>
 
       {/* Task List */}
@@ -672,7 +892,7 @@ export const GeneralTasksView: React.FC = () => {
         <div className="crest-surface p-8 rounded-2xl border border-danger/30 bg-danger-soft text-center text-xs text-danger">
           {(tasksError as Error).message || 'Failed to load general tasks.'}
         </div>
-      ) : tasks.length === 0 ? (
+      ) : sortedTasks.length === 0 ? (
         <div className="crest-surface p-12 rounded-2xl border border-line bg-surface text-center space-y-3">
           <ClipboardList className="w-8 h-8 text-muted mx-auto opacity-70" />
           <div>
@@ -697,33 +917,36 @@ export const GeneralTasksView: React.FC = () => {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-line bg-surface-subtle/70 text-[11px] font-semibold uppercase tracking-wider text-muted">
-                  <th className="py-3 px-4">Task</th>
-                  <th className="py-3 px-3">Category</th>
-                  <th className="py-3 px-3">Assignee</th>
-                  <th className="py-3 px-3">Status</th>
-                  <th className="py-3 px-3">Priority</th>
-                  <th className="py-3 px-3 text-right">Hours</th>
-                  <th className="py-3 px-3">Due Date</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-2.5 px-4">Task</th>
+                  <th className="py-2.5 px-3">Category</th>
+                  <th className="py-2.5 px-3">Assignee</th>
+                  <th className="py-2.5 px-3">Status</th>
+                  <th className="py-2.5 px-3">Priority</th>
+                  <th className="py-2.5 px-3 text-right">Hours</th>
+                  <th className="py-2.5 px-3">Due Date</th>
+                  <th className="py-2.5 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-xs">
-                {tasks.map((task) => {
-                  const overdue = isTaskOverdue(task);
+                {sortedTasks.map((task) => {
+                  const dueInfo = formatHumanDueDate(task.plannedEnd, task.state === 'Completed');
+                  const addedTooltip = task.createdAt
+                    ? `Added ${formatAddedDateTime(task.createdAt)}`
+                    : undefined;
                   return (
-                    <tr key={task.id} className="hover:bg-surface-hover/50 transition-colors">
-                      <td className="py-3.5 px-4 max-w-xs">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-semibold text-ink">{task.title}</span>
+                    <tr key={task.id} className="h-[54px] hover:bg-surface-hover/50 transition-colors">
+                      <td className="py-2 px-4 max-w-xs" title={addedTooltip}>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-semibold text-ink truncate">{task.title}</span>
                           {task.frequency && task.frequency !== 'ONE_TIME' && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-accent-soft text-accent border border-accent/25">
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-surface-subtle text-muted border border-line shrink-0">
                               {task.frequency === 'DAILY'
                                 ? `Daily${task.dailyHours ? ` · ${task.dailyHours}h/d` : ''}`
                                 : 'Weekly'}
                             </span>
                           )}
                           {task.isPrivate && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-subtle border border-line text-muted">
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-surface-subtle border border-line text-muted shrink-0">
                               <Lock className="w-2.5 h-2.5" />
                               Private
                             </span>
@@ -732,38 +955,38 @@ export const GeneralTasksView: React.FC = () => {
                         {task.description && (
                           <p className="text-[11px] text-muted mt-0.5 line-clamp-1">{task.description}</p>
                         )}
-                        {task.createdAt && formatAddedDateTime(task.createdAt) && (
-                          <span
-                            className="inline-flex items-center gap-1.5 mt-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-accent-soft text-ink border border-accent-border whitespace-nowrap"
-                            title={new Date(task.createdAt).toLocaleString()}
-                          >
-                            <Clock className="w-3 h-3 text-accent shrink-0" />
-                            <span>Added {formatAddedDateTime(task.createdAt)}</span>
-                          </span>
+                        {addedTooltip && (
+                          <p className="text-[11px] text-muted/85 mt-0.5 inline-flex items-center gap-1 whitespace-nowrap">
+                            <Clock className="w-3 h-3 shrink-0" />
+                            <span>{addedTooltip}</span>
+                          </p>
                         )}
                       </td>
-                      <td className="py-3.5 px-3">
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-accent-soft text-accent border border-accent/20">
+                      <td className="py-2 px-3 whitespace-nowrap">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium text-muted border border-line">
                           {task.category || 'General'}
                         </span>
                       </td>
-                      <td className="py-3.5 px-3 text-ink">
+                      <td className="py-2 px-3 text-ink whitespace-nowrap">
                         {task.assignee ? (
                           <span className="font-medium">{task.assignee.name}</span>
                         ) : (
                           <span className="text-muted italic">Unassigned</span>
                         )}
                       </td>
-                      <td className="py-3.5 px-3 w-40">
+                      <td className="py-2 px-3 w-40">
                         <SoftSelect
                           value={task.state}
                           disabled={updatingStateId === task.id || !canModifyTask(task)}
+                          className={`[&>button]:py-1 [&>button]:px-2.5 [&>button]:text-[11px] ${getStateSelectClasses(
+                            task.state
+                          )}`}
                           onChange={(val) => handleQuickStateChange(task, val as TaskState)}
                           options={STATE_OPTIONS}
                           aria-label={`Status for ${task.title}`}
                         />
                       </td>
-                      <td className="py-3.5 px-3">
+                      <td className="py-2 px-3 whitespace-nowrap">
                         <span
                           className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
                             PRIORITY_BADGE[task.priority] || PRIORITY_BADGE.Normal
@@ -772,21 +995,27 @@ export const GeneralTasksView: React.FC = () => {
                           {task.priority}
                         </span>
                       </td>
-                      <td className="py-3.5 px-3 text-right tabular-nums text-ink font-medium">
+                      <td className="py-2 px-3 text-right tabular-nums text-ink font-medium whitespace-nowrap">
                         {task.plannedHours}h
                       </td>
-                      <td className="py-3.5 px-3 tabular-nums">
-                        <span className={overdue ? 'text-danger font-semibold' : 'text-muted'}>
-                          {toDateInputValue(task.plannedEnd)}
+                      <td className="py-2 px-3 tabular-nums whitespace-nowrap">
+                        <span
+                          className={
+                            dueInfo.isOverdue
+                              ? 'text-red-600 [[data-theme="dark"]_&]:text-red-400 font-medium'
+                              : 'text-muted'
+                          }
+                        >
+                          {dueInfo.text}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 text-right">
+                      <td className="py-2 px-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">
                           {canModifyTask(task) && (
                             <button
                               type="button"
                               onClick={() => openEditModal(task)}
-                              className="p-2 rounded-lg text-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
+                              className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer"
                               title="Edit task"
                             >
                               <Edit2 className="w-3.5 h-3.5" />
@@ -797,7 +1026,7 @@ export const GeneralTasksView: React.FC = () => {
                               type="button"
                               disabled={deletingId === task.id}
                               onClick={() => handleDeleteTask(task)}
-                              className="p-2 rounded-lg text-muted hover:text-danger hover:bg-danger-soft transition-colors cursor-pointer disabled:opacity-50"
+                              className="p-1.5 rounded-lg text-muted hover:text-danger hover:bg-danger-soft transition-colors cursor-pointer disabled:opacity-50"
                               title="Delete task"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -814,76 +1043,105 @@ export const GeneralTasksView: React.FC = () => {
 
           {/* Mobile & Tablet Cards (< lg) */}
           <div className="lg:hidden grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:gap-3 md:p-3">
-            {tasks.map((task) => {
-              const overdue = isTaskOverdue(task);
+            {sortedTasks.map((task) => {
+              const dueInfo = formatHumanDueDate(task.plannedEnd, task.state === 'Completed');
               return (
                 <div
                   key={task.id}
-                  className="p-4 space-y-3 md:rounded-xl md:border md:border-line md:bg-surface-subtle/40 flex flex-col justify-between"
+                  className="p-3.5 space-y-2 md:rounded-xl md:border md:border-line md:bg-surface-subtle/40 flex flex-col justify-between"
                 >
-                  <div className="space-y-3">
+                  <div className="space-y-1.5">
                     <div className="flex items-start justify-between gap-2">
-                      <div className="space-y-1 min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="text-sm font-semibold text-ink break-words">{task.title}</h3>
+                      <div className="space-y-0.5 min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <h3 className="text-sm font-semibold text-ink line-clamp-2 break-words">
+                            {task.title}
+                          </h3>
                           {task.frequency && task.frequency !== 'ONE_TIME' && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-accent-soft text-accent border border-accent/25 shrink-0">
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-surface-subtle text-muted border border-line shrink-0">
                               {task.frequency === 'DAILY'
                                 ? `Daily${task.dailyHours ? ` · ${task.dailyHours}h/d` : ''}`
                                 : 'Weekly'}
                             </span>
                           )}
                           {task.isPrivate && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-subtle border border-line text-muted shrink-0">
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-surface-subtle border border-line text-muted shrink-0">
                               <Lock className="w-2.5 h-2.5" />
                               Private
                             </span>
                           )}
                         </div>
                         {task.description && (
-                          <p className="text-xs text-muted line-clamp-2">{task.description}</p>
+                          <p className="text-xs text-muted line-clamp-1">{task.description}</p>
                         )}
                         {task.createdAt && formatAddedDateTime(task.createdAt) && (
-                          <span
-                            className="inline-flex items-center gap-1.5 mt-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-accent-soft text-ink border border-accent-border whitespace-nowrap"
-                            title={new Date(task.createdAt).toLocaleString()}
-                          >
-                            <Clock className="w-3 h-3 text-accent shrink-0" />
+                          <p className="text-[11px] text-muted/85 inline-flex items-center gap-1 whitespace-nowrap">
+                            <Clock className="w-3 h-3 shrink-0" />
                             <span>Added {formatAddedDateTime(task.createdAt)}</span>
-                          </span>
+                          </p>
                         )}
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {canModifyTask(task) && (
+
+                      {(canModifyTask(task) || canDeleteCurrentTask(task)) && (
+                        <div className="relative shrink-0">
                           <button
                             type="button"
-                            onClick={() => openEditModal(task)}
-                            aria-label={`Edit ${task.title}`}
-                            className="p-2 rounded-lg text-muted hover:text-ink hover:bg-surface-subtle cursor-pointer"
+                            onClick={() =>
+                              setOpenMobileMenuId((prev) => (prev === task.id ? null : task.id))
+                            }
+                            aria-label={`Actions for ${task.title}`}
+                            className="min-w-[40px] min-h-[40px] -mr-2 -mt-1 rounded-lg text-muted hover:text-ink hover:bg-surface-subtle flex items-center justify-center cursor-pointer"
                           >
-                            <Edit2 className="w-4 h-4" />
+                            <MoreVertical className="w-4 h-4" />
                           </button>
-                        )}
-                        {canDeleteCurrentTask(task) && (
-                          <button
-                            type="button"
-                            disabled={deletingId === task.id}
-                            onClick={() => handleDeleteTask(task)}
-                            aria-label={`Delete ${task.title}`}
-                            className="p-2 rounded-lg text-muted hover:text-danger hover:bg-danger-soft cursor-pointer disabled:opacity-50"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
+
+                          {openMobileMenuId === task.id && (
+                            <>
+                              <div
+                                className="fixed inset-0 z-30"
+                                onClick={() => setOpenMobileMenuId(null)}
+                              />
+                              <div className="absolute right-0 mt-1 w-40 rounded-xl bg-surface border border-line shadow-xl py-1 z-40">
+                                {canModifyTask(task) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMobileMenuId(null);
+                                      openEditModal(task);
+                                    }}
+                                    className="w-full px-3.5 py-2 text-left text-xs font-medium text-ink hover:bg-surface-hover flex items-center gap-2 cursor-pointer"
+                                  >
+                                    <Edit2 className="w-3.5 h-3.5 text-muted" />
+                                    <span>Edit Task</span>
+                                  </button>
+                                )}
+                                {canDeleteCurrentTask(task) && (
+                                  <button
+                                    type="button"
+                                    disabled={deletingId === task.id}
+                                    onClick={() => {
+                                      setOpenMobileMenuId(null);
+                                      handleDeleteTask(task);
+                                    }}
+                                    className="w-full px-3.5 py-2 text-left text-xs font-semibold text-red-600 [[data-theme='dark']_&]:text-red-400 hover:bg-red-500/10 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <span>Delete Task</span>
+                                  </button>
+                                )}
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex items-center flex-wrap gap-2 text-[11px]">
-                      <span className="px-2.5 py-0.5 rounded-full bg-accent-soft text-accent font-medium border border-accent/20">
+                      <span className="px-2 py-0.5 rounded-md text-muted font-medium border border-line">
                         {task.category || 'General'}
                       </span>
                       <span
-                        className={`px-2.5 py-0.5 rounded-full font-semibold border ${
+                        className={`px-2 py-0.5 rounded-full font-semibold border ${
                           PRIORITY_BADGE[task.priority] || PRIORITY_BADGE.Normal
                         }`}
                       >
@@ -893,9 +1151,15 @@ export const GeneralTasksView: React.FC = () => {
                         <Clock className="w-3 h-3" />
                         {task.plannedHours}h
                       </span>
-                      <span className={`flex items-center gap-1 tabular-nums ${overdue ? 'text-danger font-semibold' : 'text-muted'}`}>
+                      <span
+                        className={`flex items-center gap-1 tabular-nums ${
+                          dueInfo.isOverdue
+                            ? 'text-red-600 [[data-theme="dark"]_&]:text-red-400 font-medium'
+                            : 'text-muted'
+                        }`}
+                      >
                         <Calendar className="w-3 h-3" />
-                        {toDateInputValue(task.plannedEnd)}
+                        {dueInfo.text}
                       </span>
                     </div>
                   </div>
@@ -908,6 +1172,9 @@ export const GeneralTasksView: React.FC = () => {
                       <SoftSelect
                         value={task.state}
                         disabled={updatingStateId === task.id || !canModifyTask(task)}
+                        className={`[&>button]:py-1.5 [&>button]:px-2.5 [&>button]:text-[11px] ${getStateSelectClasses(
+                          task.state
+                        )}`}
                         onChange={(val) => handleQuickStateChange(task, val as TaskState)}
                         options={STATE_OPTIONS}
                         aria-label={`Status for ${task.title}`}
@@ -1445,6 +1712,166 @@ export const GeneralTasksView: React.FC = () => {
               >
                 {deletingId === deleteConfirmTask.id && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 Delete Task
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Filter Bottom Sheet (< lg) */}
+      {showMobileFilterSheet && (
+        <div
+          className="fixed inset-0 z-50 lg:hidden bg-black/50 backdrop-blur-xs flex items-end justify-center"
+          onClick={() => setShowMobileFilterSheet(false)}
+        >
+          <div
+            className="w-full max-h-[85dvh] rounded-t-3xl border-t border-line bg-surface shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-bottom-4 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 bg-line-strong rounded-full mx-auto mt-2.5 shrink-0" />
+            <div className="px-4 py-3 border-b border-line flex items-center justify-between shrink-0">
+              <h3 className="text-sm font-bold text-ink">Filter &amp; Sort Tasks</h3>
+              <button
+                type="button"
+                onClick={() => setShowMobileFilterSheet(false)}
+                className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-surface-subtle cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3.5 overflow-y-auto flex-1">
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Category
+                </label>
+                <SoftSelect
+                  value={draftCategoryFilter}
+                  onChange={(val) => setDraftCategoryFilter(val)}
+                  className="w-full"
+                  aria-label="Filter by category"
+                  options={[
+                    { value: 'ALL', label: 'All Categories' },
+                    ...GENERAL_CATEGORIES.map((c) => ({ value: c, label: c })),
+                  ]}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Status
+                </label>
+                <SoftSelect
+                  value={draftStateFilter}
+                  onChange={(val) => setDraftStateFilter(val)}
+                  className="w-full"
+                  aria-label="Filter by status"
+                  options={[
+                    { value: 'ALL', label: 'All Status' },
+                    { value: 'Not started', label: 'Not Started' },
+                    { value: 'In progress', label: 'In Progress' },
+                    { value: 'Blocked', label: 'Blocked' },
+                    { value: 'Completed', label: 'Completed' },
+                  ]}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Sort By
+                </label>
+                <SoftSelect
+                  value={draftSortBy}
+                  onChange={(val) => setDraftSortBy(val as 'urgency' | 'dueDate' | 'createdAt')}
+                  className="w-full"
+                  aria-label="Sort by"
+                  options={[
+                    { value: 'urgency', label: 'Sort: Urgency' },
+                    { value: 'dueDate', label: 'Sort: Due Date' },
+                    { value: 'createdAt', label: 'Sort: Added Date' },
+                  ]}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Date Range
+                </label>
+                <SoftSelect
+                  value={draftDatePreset}
+                  onChange={(val) =>
+                    setDraftDatePreset(
+                      val as 'all' | 'today' | 'last_7_days' | 'this_month' | 'overdue' | 'custom'
+                    )
+                  }
+                  className="w-full"
+                  aria-label="Date range"
+                  options={[
+                    { value: 'all', label: 'All Dates' },
+                    { value: 'today', label: 'Today' },
+                    { value: 'last_7_days', label: 'Last 7 Days' },
+                    { value: 'this_month', label: 'This Month' },
+                    { value: 'overdue', label: 'Overdue' },
+                    { value: 'custom', label: 'Custom Range' },
+                  ]}
+                />
+              </div>
+
+              {draftDatePreset === 'custom' && (
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="date"
+                    value={fromDate}
+                    onChange={(e) => setFromDate(e.target.value)}
+                    aria-label="From date"
+                    className="px-3 py-2 rounded-xl bg-surface-subtle border border-line text-xs text-ink"
+                  />
+                  <input
+                    type="date"
+                    value={toDate}
+                    onChange={(e) => setToDate(e.target.value)}
+                    aria-label="To date"
+                    className="px-3 py-2 rounded-xl bg-surface-subtle border border-line text-xs text-ink"
+                  />
+                </div>
+              )}
+
+              <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-surface-subtle border border-line cursor-pointer">
+                <span className="text-xs font-semibold text-ink">Assigned to Me</span>
+                <input
+                  type="checkbox"
+                  checked={draftAssignedToMe}
+                  onChange={(e) => setDraftAssignedToMe(e.target.checked)}
+                  className="h-4 w-4 accent-[var(--theme-brand)] rounded cursor-pointer"
+                />
+              </label>
+            </div>
+
+            <div className="px-4 py-3 border-t border-line bg-surface flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  resetAllFilters();
+                  setShowMobileFilterSheet(false);
+                }}
+                className="flex-1 py-2.5 rounded-xl text-xs font-semibold text-muted hover:text-ink hover:bg-surface-hover border border-line cursor-pointer"
+              >
+                Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCategoryFilter(draftCategoryFilter);
+                  setStateFilter(draftStateFilter);
+                  setSortBy(draftSortBy);
+                  setDatePreset(draftDatePreset);
+                  if (draftDatePreset === 'overdue') setDateField('dueDate');
+                  setAssignedToMe(draftAssignedToMe);
+                  setShowMobileFilterSheet(false);
+                }}
+                className="flex-1 py-2.5 rounded-xl text-xs font-semibold bg-brand hover:bg-brand-hover text-[var(--theme-on-brand)] cursor-pointer"
+              >
+                Apply
               </button>
             </div>
           </div>

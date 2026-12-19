@@ -592,7 +592,12 @@ export const UserDetailView: React.FC = () => {
                                       )}
                                       {item.key === 'assign_general_tasks' && (
                                         <span className="block text-muted mb-0.5">
-                                          Allows creating and assigning standalone general tasks to any company member. Enabled by default for CEO &amp; CTO.
+                                          Allows creating and assigning standalone general tasks to any company member.
+                                        </span>
+                                      )}
+                                      {item.key === 'view_all_general_tasks' && (
+                                        <span className="block text-muted mb-0.5">
+                                          Allows viewing, filtering, grouping, and managing team general tasks across the company.
                                         </span>
                                       )}
                                       {item.isEnabled

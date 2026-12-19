@@ -398,6 +398,12 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     phaseName: string;
     taskCount: number;
   } | null>(null);
+  const [editingPhaseTarget, setEditingPhaseTarget] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [editingPhaseName, setEditingPhaseName] = useState('');
+  const [savingPhaseName, setSavingPhaseName] = useState(false);
 
   useEffect(() => {
     setSelectedPhaseFilter('ALL');
@@ -976,6 +982,48 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
+    }
+  };
+
+  // RENAME PHASE
+  const handleRenamePhase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPhaseTarget || savingPhaseName) return;
+    const trimmed = editingPhaseName.trim();
+    if (!trimmed) {
+      showToast('error', 'Phase name cannot be empty.');
+      return;
+    }
+    if (trimmed === editingPhaseTarget.name) {
+      setEditingPhaseTarget(null);
+      return;
+    }
+    setSavingPhaseName(true);
+    try {
+      const res = await apiFetch(`/api/phases/${editingPhaseTarget.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: trimmed }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to update phase name');
+      }
+      setProject((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          phases: prev.phases.map((p) =>
+            p.id === editingPhaseTarget.id ? { ...p, name: data.name || trimmed } : p
+          ),
+        };
+      });
+      setEditingPhaseTarget(null);
+      showToast('success', 'Phase name updated.');
+    } catch (err: any) {
+      showToast('error', err?.message || 'Failed to update phase name');
+    } finally {
+      setSavingPhaseName(false);
     }
   };
 
@@ -3276,6 +3324,18 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                               </button>
                               {isPhaseMenuOpen && (
                                 <div className="absolute right-0 top-full mt-1.5 w-48 rounded-xl bg-surface border border-line shadow-xl py-1.5 z-50">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenPhaseMenuId(null);
+                                      setEditingPhaseTarget({ id: phase.id, name: phase.name });
+                                      setEditingPhaseName(phase.name);
+                                    }}
+                                    className="w-full text-left px-3 py-2 text-xs font-medium text-ink hover:bg-surface-hover flex items-center gap-2 cursor-pointer"
+                                  >
+                                    <Edit2 className="w-3.5 h-3.5 text-accent" />
+                                    <span>Edit Phase Name</span>
+                                  </button>
                                   {phase.isArchived ? (
                                     <button
                                       type="button"
@@ -6545,6 +6605,68 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* EDIT PHASE NAME MODAL */}
+      {editingPhaseTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+          onClick={() => !savingPhaseName && setEditingPhaseTarget(null)}
+        >
+          <form
+            onSubmit={handleRenamePhase}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-surface border border-line shadow-2xl p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-display font-bold text-base text-ink flex items-center gap-2">
+                <Edit2 className="w-4 h-4 text-accent" />
+                Edit Phase Name
+              </h3>
+              <button
+                type="button"
+                disabled={savingPhaseName}
+                onClick={() => setEditingPhaseTarget(null)}
+                className="p-1.5 rounded-lg text-muted hover:bg-surface-hover cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-ink mb-1.5">
+                Phase Name
+              </label>
+              <input
+                type="text"
+                required
+                maxLength={100}
+                autoFocus
+                value={editingPhaseName}
+                onChange={(e) => setEditingPhaseName(e.target.value)}
+                placeholder="Enter phase name..."
+                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line text-sm text-ink focus:outline-hidden focus:border-brand"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={savingPhaseName}
+                onClick={() => setEditingPhaseTarget(null)}
+                className="px-4 py-2 rounded-xl border border-line text-xs font-semibold text-muted hover:bg-surface-hover cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingPhaseName || !editingPhaseName.trim()}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-brand hover:bg-brand-hover text-[var(--theme-on-brand)] flex items-center gap-1.5 cursor-pointer disabled:opacity-55"
+              >
+                {savingPhaseName && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{savingPhaseName ? 'Saving...' : 'Save Name'}</span>
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

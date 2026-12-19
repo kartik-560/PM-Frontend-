@@ -15,8 +15,8 @@ export function getIssueStatusBadgeClasses(state?: string | null): string {
   if (normalized === 'closed' || normalized === 'resolved') {
     return [
       'border',
-      'bg-slate-500/20 text-slate-300 border-slate-500/35',
-      '[[data-theme="light"]_&]:bg-slate-200/80 [[data-theme="light"]_&]:text-slate-700 [[data-theme="light"]_&]:border-slate-300',
+      'bg-slate-500/15 text-slate-300 border-slate-500/30',
+      '[[data-theme="light"]_&]:bg-slate-100/80 [[data-theme="light"]_&]:text-slate-600 [[data-theme="light"]_&]:border-slate-200',
     ].join(' ');
   }
 
@@ -27,16 +27,16 @@ export function getIssueStatusBadgeClasses(state?: string | null): string {
   ) {
     return [
       'border',
-      'bg-amber-500/15 text-amber-300 border-amber-500/30',
-      '[[data-theme="light"]_&]:bg-amber-100 [[data-theme="light"]_&]:text-amber-800 [[data-theme="light"]_&]:border-amber-300',
+      'bg-amber-500/10 text-amber-300 border-amber-500/25',
+      '[[data-theme="light"]_&]:bg-amber-50/70 [[data-theme="light"]_&]:text-amber-700 [[data-theme="light"]_&]:border-amber-200',
     ].join(' ');
   }
 
-  // Default: Open
+  // Default: Open (muted operational pill so severity stands out first)
   return [
     'border',
-    'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-    '[[data-theme="light"]_&]:bg-emerald-100 [[data-theme="light"]_&]:text-emerald-800 [[data-theme="light"]_&]:border-emerald-300',
+    'bg-emerald-500/10 text-emerald-300 border-emerald-500/25',
+    '[[data-theme="light"]_&]:bg-emerald-50/70 [[data-theme="light"]_&]:text-emerald-700 [[data-theme="light"]_&]:border-emerald-200',
   ].join(' ');
 }
 
@@ -47,7 +47,7 @@ export function getIssueSeverityBadgeClasses(severity?: string | null): string {
     return [
       'border',
       'bg-red-500/15 text-red-300 border-red-500/35',
-      '[[data-theme="light"]_&]:bg-red-100 [[data-theme="light"]_&]:text-red-800 [[data-theme="light"]_&]:border-red-300',
+      '[[data-theme="light"]_&]:bg-red-50 [[data-theme="light"]_&]:text-red-700 [[data-theme="light"]_&]:border-red-200',
     ].join(' ');
   }
 
@@ -55,14 +55,21 @@ export function getIssueSeverityBadgeClasses(severity?: string | null): string {
     return [
       'border',
       'bg-amber-500/15 text-amber-300 border-amber-500/30',
-      '[[data-theme="light"]_&]:bg-amber-100 [[data-theme="light"]_&]:text-amber-900 [[data-theme="light"]_&]:border-amber-300',
+      '[[data-theme="light"]_&]:bg-amber-50 [[data-theme="light"]_&]:text-amber-700 [[data-theme="light"]_&]:border-amber-200',
     ].join(' ');
   }
 
-  // Default: Minor / Low
+  // Default: Minor / Low (neutral slate/gray so it doesn't compete with Open or Critical)
   return [
     'border',
-    'bg-sky-500/15 text-sky-300 border-sky-500/30',
-    '[[data-theme="light"]_&]:bg-sky-100 [[data-theme="light"]_&]:text-sky-800 [[data-theme="light"]_&]:border-sky-300',
+    'bg-slate-500/15 text-slate-300 border-slate-500/30',
+    '[[data-theme="light"]_&]:bg-slate-100 [[data-theme="light"]_&]:text-slate-600 [[data-theme="light"]_&]:border-slate-200',
   ].join(' ');
+}
+
+export function getIssueSeverityDotClass(severity?: string | null): string {
+  const normalized = (severity || 'Minor').trim().toLowerCase();
+  if (normalized === 'critical' || normalized === 'blocker') return 'bg-red-600';
+  if (normalized === 'major' || normalized === 'medium' || normalized === 'high') return 'bg-amber-500';
+  return 'bg-slate-400';
 }

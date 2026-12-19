@@ -9,13 +9,15 @@ import {
   RotateCcw,
   Trash2,
   Paperclip,
-  ArrowRight,
   ChevronLeft,
   ChevronRight,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { Issue } from '../types.ts';
 import {
   getIssueSeverityBadgeClasses,
+  getIssueSeverityDotClass,
   getIssueStatusBadgeClasses,
   getIssueStatusLabel,
 } from '../utils/issueBadges.ts';
@@ -28,18 +30,23 @@ function getInitials(name?: string | null): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-function formatCardDateTime(value?: string | null): string {
+function formatRelativeTime(value?: string | null): string {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
+  const diffMs = Date.now() - d.getTime();
+  if (diffMs < 60_000) return 'Just now';
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 30) return `${days}d ago`;
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function formatShortIssueId(id: string): string {
+  return `#${id.slice(-5).toUpperCase()}`;
 }
 
 function getPageNumbers(currentPage: number, totalPages: number): Array<number | 'ellipsis'> {
@@ -73,7 +80,9 @@ export interface IssueTableListProps {
   onProjectClick?: (projectId: string) => void;
   selectable?: boolean;
   selectedIds?: string[];
+  allSelected?: boolean;
   onToggleSelect?: (issueId: string) => void;
+  onToggleSelectAll?: () => void;
   canManageIssue: (issue: Issue) => boolean;
   canMarkResolved?: (issue: Issue) => boolean;
   canVerifyOrReopen?: (issue: Issue) => boolean;
@@ -92,7 +101,9 @@ export const IssueTableList: React.FC<IssueTableListProps> = ({
   onProjectClick,
   selectable = false,
   selectedIds = [],
+  allSelected = false,
   onToggleSelect,
+  onToggleSelectAll,
   canManageIssue,
   canMarkResolved,
   canVerifyOrReopen,
@@ -106,6 +117,7 @@ export const IssueTableList: React.FC<IssueTableListProps> = ({
 }) => {
   const navigate = useNavigate();
   const listTopRef = useRef<HTMLDivElement>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [openActionMenu, setOpenActionMenu] = useState<{
     issue: Issue;
     canManage: boolean;
@@ -189,11 +201,339 @@ export const IssueTableList: React.FC<IssueTableListProps> = ({
     ? Math.min(pagination.totalItems, pagination.currentPage * pagination.pageSize)
     : issues.length;
 
+  const handleCopyId = (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    void navigator.clipboard?.writeText(id).catch(() => {});
+    setCopiedId(id);
+    window.setTimeout(() => {
+      setCopiedId((prev) => (prev === id ? null : prev));
+    }, 1400);
+  };
+
   return (
     <div ref={listTopRef} className="space-y-3 scroll-mt-4">
-      {/* Pagination Bar (Top) */}
+      {/* High-Density Issue List (Mobile) + Table (sm+) */}
+      <div className="bg-surface border border-line rounded-xl overflow-hidden">
+        {/* Mobile Compact List (< sm) */}
+        <div className="sm:hidden divide-y divide-line">
+          {selectable && onToggleSelectAll && (
+            <div className="px-3 py-2 bg-surface-subtle/70 border-b border-line flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted">
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  aria-label="Select all visible issues"
+                  checked={allSelected}
+                  onChange={onToggleSelectAll}
+                  className="h-3.5 w-3.5 rounded border-line-strong accent-[var(--theme-brand)] cursor-pointer"
+                />
+                <span>Select all</span>
+              </label>
+              <span className="tabular-nums">{issues.length} shown</span>
+            </div>
+          )}
+
+          {issues.map((issue) => {
+            const canManage = canManageIssue(issue);
+            const attCount = issue.attachments?.length || 0;
+            const isSelected = selectable && selectedIds.includes(issue.id);
+            const shortId = formatShortIssueId(issue.id);
+            const rawTs = issue.updatedAt || issue.createdAt || issue.raisedAt;
+            const moduleLabel = issue.subProject?.name || issue.project?.name || '';
+
+            return (
+              <div
+                key={issue.id}
+                id={`issue-item-mobile-${issue.id}`}
+                tabIndex={0}
+                onClick={() => navigate(`/issues/${issue.id}`)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate(`/issues/${issue.id}`);
+                  }
+                }}
+                className={`p-3 space-y-2 hover:bg-surface-hover/70 active:bg-surface-hover transition-colors cursor-pointer ${
+                  isSelected ? 'bg-accent-soft/25' : ''
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                    {selectable && (
+                      <div onClick={(e) => e.stopPropagation()} className="shrink-0">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select issue ${issue.title}`}
+                          checked={isSelected}
+                          onChange={() => onToggleSelect?.(issue.id)}
+                          className="h-3.5 w-3.5 rounded border-line-strong accent-[var(--theme-brand)] cursor-pointer align-middle"
+                        />
+                      </div>
+                    )}
+                    <span className="font-mono text-[11px] text-muted shrink-0">{shortId}</span>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${getIssueSeverityBadgeClasses(
+                        issue.severity
+                      )}`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${getIssueSeverityDotClass(
+                          issue.severity
+                        )}`}
+                      />
+                      {issue.severity}
+                    </span>
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium shrink-0 ${getIssueStatusBadgeClasses(
+                        issue.state
+                      )}`}
+                    >
+                      {getIssueStatusLabel(issue.state)}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    data-issue-action-trigger
+                    aria-label={`Actions for ${issue.title}`}
+                    onClick={(e) => handleOpenActionMenu(e, issue, canManage)}
+                    className="p-1.5 -mr-1 rounded-lg text-muted hover:text-ink hover:bg-surface-subtle cursor-pointer shrink-0"
+                  >
+                    <MoreVertical className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <p className="text-[13px] font-semibold text-ink leading-snug line-clamp-2 break-words">
+                  {issue.title}
+                </p>
+
+                <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+                  <div className="flex items-center gap-2 min-w-0 truncate">
+                    {showProjectColumn && moduleLabel && (
+                      <span className="px-1.5 py-0.5 rounded bg-surface-subtle border border-line truncate max-w-[120px]">
+                        {moduleLabel}
+                      </span>
+                    )}
+                    <span className="truncate">{issue.assignee?.name || 'Unassigned'}</span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 tabular-nums">
+                    {attCount > 0 && (
+                      <span className="inline-flex items-center gap-0.5">
+                        <Paperclip className="w-3 h-3" />
+                        {attCount}
+                      </span>
+                    )}
+                    <span>{formatRelativeTime(rawTs)}</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Desktop / Tablet High-Density Table (sm+) */}
+        <div className="hidden sm:block overflow-x-auto">
+          <table className="w-full min-w-[680px] text-left border-collapse table-fixed">
+            <thead>
+              <tr className="border-b border-line bg-surface-subtle/70 text-[11px] font-semibold uppercase tracking-wider text-muted h-9">
+                {selectable && (
+                  <th className="w-10 px-3 text-center">
+                    {onToggleSelectAll && (
+                      <input
+                        type="checkbox"
+                        aria-label="Select all visible issues"
+                        checked={allSelected}
+                        onChange={onToggleSelectAll}
+                        className="h-3.5 w-3.5 rounded border-line-strong accent-[var(--theme-brand)] cursor-pointer align-middle"
+                      />
+                    )}
+                  </th>
+                )}
+                <th className="w-24 px-2">ID</th>
+                <th className="w-24 px-2">Severity</th>
+                <th className="px-3">Title</th>
+                {showProjectColumn && <th className="w-32 px-2 hidden lg:table-cell">Project</th>}
+                <th className="w-32 px-2">Status</th>
+                <th className="w-36 px-2 hidden sm:table-cell">Assignee</th>
+                <th className="w-24 px-2 hidden lg:table-cell text-right">Updated</th>
+                <th className="w-10 px-2 text-right">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line text-[13px]">
+              {issues.map((issue) => {
+                const canManage = canManageIssue(issue);
+                const attCount = issue.attachments?.length || 0;
+                const isSelected = selectable && selectedIds.includes(issue.id);
+                const shortId = formatShortIssueId(issue.id);
+                const rawTs = issue.updatedAt || issue.createdAt || issue.raisedAt;
+                const exactTs = rawTs && !Number.isNaN(new Date(rawTs).getTime())
+                  ? new Date(rawTs).toLocaleString()
+                  : '';
+                const moduleLabel = issue.subProject?.name || issue.project?.name || '';
+
+                return (
+                  <tr
+                    key={issue.id}
+                    id={`issue-item-${issue.id}`}
+                    tabIndex={0}
+                    onClick={() => navigate(`/issues/${issue.id}`)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        navigate(`/issues/${issue.id}`);
+                      }
+                    }}
+                    className={`group h-11 hover:bg-surface-hover/70 focus:outline-none focus:bg-surface-hover/80 transition-colors cursor-pointer ${
+                      isSelected ? 'bg-accent-soft/25' : ''
+                    }`}
+                  >
+                    {selectable && (
+                      <td
+                        className="w-10 px-3 text-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          aria-label={`Select issue ${issue.title}`}
+                          checked={isSelected}
+                          onChange={() => onToggleSelect?.(issue.id)}
+                          className="h-3.5 w-3.5 rounded border-line-strong accent-[var(--theme-brand)] cursor-pointer align-middle"
+                        />
+                      </td>
+                    )}
+
+                    {/* Issue ID with hover copy */}
+                    <td className="w-24 px-2 font-mono text-[11px] text-muted whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1">
+                        <span>{shortId}</span>
+                        <button
+                          type="button"
+                          onClick={(e) => handleCopyId(e, issue.id)}
+                          title={copiedId === issue.id ? 'Copied!' : `Copy ID (${issue.id})`}
+                          aria-label={`Copy issue ID ${issue.id}`}
+                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 rounded hover:bg-surface-subtle text-muted hover:text-ink cursor-pointer transition-opacity"
+                        >
+                          {copiedId === issue.id ? (
+                            <Check className="w-3 h-3 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                        </button>
+                      </span>
+                    </td>
+
+                    {/* Severity */}
+                    <td className="w-24 px-2 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold ${getIssueSeverityBadgeClasses(
+                          issue.severity
+                        )}`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${getIssueSeverityDotClass(
+                            issue.severity
+                          )}`}
+                        />
+                        {issue.severity}
+                      </span>
+                    </td>
+
+                    {/* Title + subtle attachment count */}
+                    <td className="px-3 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-medium text-ink truncate">{issue.title}</span>
+                        {attCount > 0 && (
+                          <span
+                            title={`${attCount} attachment${attCount === 1 ? '' : 's'}`}
+                            className="inline-flex items-center gap-0.5 text-[11px] text-muted shrink-0 tabular-nums"
+                          >
+                            <Paperclip className="w-3 h-3" />
+                            {attCount}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+
+                    {/* Project / Module (hidden below lg) */}
+                    {showProjectColumn && (
+                      <td className="w-32 px-2 hidden lg:table-cell">
+                        {moduleLabel ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onProjectClick?.(issue.projectId);
+                            }}
+                            title={moduleLabel}
+                            className="max-w-full truncate inline-block px-2 py-0.5 rounded-md bg-surface-subtle hover:bg-surface-hover border border-line text-[11px] font-medium text-muted hover:text-ink cursor-pointer transition-colors"
+                          >
+                            {moduleLabel}
+                          </button>
+                        ) : (
+                          <span className="text-xs text-muted">—</span>
+                        )}
+                      </td>
+                    )}
+
+                    {/* Status */}
+                    <td className="w-32 px-2 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${getIssueStatusBadgeClasses(
+                          issue.state
+                        )}`}
+                      >
+                        {getIssueStatusLabel(issue.state)}
+                      </span>
+                    </td>
+
+                    {/* Assignee (hidden below sm) */}
+                    <td className="w-36 px-2 hidden sm:table-cell">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="w-5 h-5 rounded-full bg-surface-subtle border border-line flex items-center justify-center text-[9px] font-bold text-ink shrink-0">
+                          {issue.assignee ? getInitials(issue.assignee.name) : '—'}
+                        </span>
+                        <span className="text-xs text-ink truncate">
+                          {issue.assignee?.name || 'Unassigned'}
+                        </span>
+                      </div>
+                    </td>
+
+                    {/* Relative timestamp (hidden below lg) */}
+                    <td
+                      className="w-24 px-2 hidden lg:table-cell text-right text-xs text-muted tabular-nums whitespace-nowrap"
+                      title={exactTs}
+                    >
+                      {formatRelativeTime(rawTs)}
+                    </td>
+
+                    {/* 3-Dot Action Menu */}
+                    <td
+                      className="w-10 px-2 text-right"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        data-issue-action-trigger
+                        aria-label={`Actions for ${issue.title}`}
+                        aria-expanded={openActionMenu?.issue.id === issue.id}
+                        onClick={(e) => handleOpenActionMenu(e, issue, canManage)}
+                        className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-surface-subtle cursor-pointer transition-all inline-flex items-center justify-center sm:opacity-40 sm:group-hover:opacity-100 focus:opacity-100"
+                      >
+                        <MoreVertical className="w-4 h-4" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Pagination Bar (Bottom Only) */}
       {pagination && pagination.totalItems > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-3 pb-3 border-b border-line text-xs text-muted">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-xs text-muted">
           <div className="flex flex-wrap items-center gap-3">
             <span>
               Showing{' '}
@@ -239,7 +579,7 @@ export const IssueTableList: React.FC<IssueTableListProps> = ({
                     key={item}
                     type="button"
                     onClick={() => handlePageSelect(item)}
-                    className={`min-w-[32px] px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                    className={`min-w-[30px] px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
                       item === pagination.currentPage
                         ? 'bg-brand text-[var(--theme-on-brand)] border-brand'
                         : 'bg-surface hover:bg-surface-hover text-ink border-line'
@@ -263,153 +603,6 @@ export const IssueTableList: React.FC<IssueTableListProps> = ({
           )}
         </div>
       )}
-
-      {/* Compact Vertical Card List (Desktop & Mobile) */}
-      <div className="space-y-3">
-        {issues.map((issue) => {
-          const canManage = canManageIssue(issue);
-          const attCount = issue.attachments?.length || 0;
-          const isSelected = selectable && selectedIds.includes(issue.id);
-
-          return (
-            <div
-              key={issue.id}
-              id={`issue-item-${issue.id}`}
-              onClick={() => navigate(`/issues/${issue.id}`)}
-              className={`group bg-surface border rounded-xl p-4 hover:border-brand/40 hover:shadow-sm transition-all cursor-pointer ${
-                isSelected ? 'border-brand/60 bg-accent-soft/20' : 'border-line'
-              }`}
-            >
-              {/* Top Row: Title + Pills on left, Severity + Status + 3-dot on right */}
-              <div className="flex items-start justify-between gap-3 flex-wrap sm:flex-nowrap">
-                <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                  {selectable && (
-                    <input
-                      type="checkbox"
-                      aria-label={`Select issue ${issue.title}`}
-                      checked={isSelected}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={() => onToggleSelect?.(issue.id)}
-                      className="mt-1 h-4 w-4 rounded border-line-strong accent-[#A8245B] cursor-pointer shrink-0"
-                    />
-                  )}
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center flex-wrap gap-2">
-                      <h4 className="font-semibold text-ink text-[15px] leading-snug break-words">
-                        {issue.title}
-                      </h4>
-                      {attCount > 0 && (
-                        <span
-                          title={`${attCount} attachment${attCount === 1 ? '' : 's'}`}
-                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-surface-subtle border border-line text-[11px] font-semibold text-muted shrink-0"
-                        >
-                          <Paperclip className="w-3 h-3" />
-                          {attCount}
-                        </span>
-                      )}
-                      {showProjectColumn && issue.project?.name && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onProjectClick?.(issue.projectId);
-                          }}
-                          className="inline-flex items-center px-2 py-0.5 rounded-md bg-surface-subtle hover:bg-surface-hover border border-line text-[11px] font-medium text-muted hover:text-ink cursor-pointer transition-colors"
-                        >
-                          {issue.project.name}
-                        </button>
-                      )}
-                      {issue.subProject && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-surface-subtle border border-line text-[11px] font-medium text-brand">
-                          {issue.subProject.name}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right Badges + 3-Dot Action Button */}
-                <div
-                  className="flex items-center gap-2 shrink-0 ml-auto"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <span
-                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${getIssueSeverityBadgeClasses(
-                      issue.severity
-                    )}`}
-                  >
-                    {issue.severity}
-                  </span>
-                  <span
-                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${getIssueStatusBadgeClasses(
-                      issue.state
-                    )}`}
-                  >
-                    {getIssueStatusLabel(issue.state)}
-                  </span>
-                  <button
-                    type="button"
-                    data-issue-action-trigger
-                    aria-label={`Actions for ${issue.title}`}
-                    aria-expanded={openActionMenu?.issue.id === issue.id}
-                    onClick={(e) => handleOpenActionMenu(e, issue, canManage)}
-                    className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-surface-hover cursor-pointer transition-colors inline-flex items-center justify-center"
-                  >
-                    <MoreVertical className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Middle Row: 1-2 line clamped description preview */}
-              {issue.detail?.trim() && (
-                <p className="line-clamp-2 text-sm text-muted mt-1.5 leading-relaxed">
-                  {issue.detail}
-                </p>
-              )}
-
-              {/* Bottom Metadata Strip */}
-              <div className="mt-3 pt-2.5 border-t border-line flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-muted">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
-                  {/* Assignee */}
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="w-5 h-5 rounded-full bg-surface-subtle border border-line flex items-center justify-center text-[10px] font-bold text-ink shrink-0">
-                      {issue.assignee ? getInitials(issue.assignee.name) : '—'}
-                    </span>
-                    <span className="text-ink font-medium truncate max-w-[140px]">
-                      {issue.assignee?.name || 'Unassigned'}
-                    </span>
-                  </span>
-
-                  <span aria-hidden="true" className="text-line-strong">
-                    &bull;
-                  </span>
-
-                  {/* Raised By */}
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="text-muted">Raised by</span>
-                    <span className="w-5 h-5 rounded-full bg-brand/15 text-brand border border-brand/25 flex items-center justify-center text-[10px] font-bold shrink-0">
-                      {getInitials(issue.raiser?.name)}
-                    </span>
-                    <span className="text-ink font-medium truncate max-w-[140px]">
-                      {issue.raiser?.name || 'Unknown'}
-                    </span>
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-3 shrink-0 ml-auto">
-                  <span className="tabular-nums whitespace-nowrap">
-                    {formatCardDateTime(issue.createdAt || issue.raisedAt)}
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-brand font-semibold whitespace-nowrap group-hover:translate-x-0.5 transition-transform">
-                    <span>View details</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </span>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
 
       {/* Portal 3-Dot Action Menu */}
       {openActionMenu &&

@@ -1,5 +1,7 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import {
   ArrowLeft,
   Pencil,
@@ -26,6 +28,15 @@ import {
   Plus,
   UserCheck,
   ArrowRight,
+  Copy,
+  Check,
+  MoreHorizontal,
+  Play,
+  Send,
+  MessageSquare,
+  Upload,
+  Link2,
+  ChevronDown,
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiFetch, apiUrl } from '../lib/api.ts';
@@ -45,6 +56,87 @@ import {
 } from '../utils/issueBadges.ts';
 import { RaiseIssueModal } from '../components/RaiseIssueModal.tsx';
 import { IssueEvidenceViewer } from '../components/IssueEvidenceViewer.tsx';
+import { SoftSelect } from '../components/SoftSelect.tsx';
+
+function getSeveritySelectClasses(severity: string): string {
+  if (severity === 'Critical') {
+    return '[&>button]:!bg-red-50 [&>button]:!text-red-700 [&>button]:!border-red-200 [[data-theme="dark"]_&]:[&>button]:!bg-red-500/15 [[data-theme="dark"]_&]:[&>button]:!text-red-300 [[data-theme="dark"]_&]:[&>button]:!border-red-500/30';
+  }
+  if (severity === 'Major') {
+    return '[&>button]:!bg-amber-50 [&>button]:!text-amber-700 [&>button]:!border-amber-200 [[data-theme="dark"]_&]:[&>button]:!bg-amber-500/15 [[data-theme="dark"]_&]:[&>button]:!text-amber-300 [[data-theme="dark"]_&]:[&>button]:!border-amber-500/30';
+  }
+  return '[&>button]:!bg-slate-100 [&>button]:!text-slate-700 [&>button]:!border-slate-200 [[data-theme="dark"]_&]:[&>button]:!bg-slate-500/15 [[data-theme="dark"]_&]:[&>button]:!text-slate-300 [[data-theme="dark"]_&]:[&>button]:!border-slate-500/30';
+}
+
+function getSeverityDotClass(severity: string): string {
+  if (severity === 'Critical') return 'bg-red-600';
+  if (severity === 'Major') return 'bg-amber-500';
+  return 'bg-slate-500';
+}
+
+function getStatusSelectClasses(state: string): string {
+  if (state === 'Closed' || state === 'Resolved') {
+    return '[&>button]:!bg-zinc-100 [&>button]:!text-zinc-600 [&>button]:!border-zinc-200 [[data-theme="dark"]_&]:[&>button]:!bg-zinc-500/15 [[data-theme="dark"]_&]:[&>button]:!text-zinc-300 [[data-theme="dark"]_&]:[&>button]:!border-zinc-500/30';
+  }
+  if (state === 'Pending Verification') {
+    return '[&>button]:!bg-blue-50 [&>button]:!text-blue-700 [&>button]:!border-blue-200 [[data-theme="dark"]_&]:[&>button]:!bg-blue-500/15 [[data-theme="dark"]_&]:[&>button]:!text-blue-300 [[data-theme="dark"]_&]:[&>button]:!border-blue-500/30';
+  }
+  return '[&>button]:!bg-emerald-50 [&>button]:!text-emerald-700 [&>button]:!border-emerald-200 [[data-theme="dark"]_&]:[&>button]:!bg-emerald-500/15 [[data-theme="dark"]_&]:[&>button]:!text-emerald-300 [[data-theme="dark"]_&]:[&>button]:!border-emerald-500/30';
+}
+
+const MarkdownContent: React.FC<{ content: string; className?: string }> = ({
+  content,
+  className = '',
+}) => (
+  <div className={`text-sm leading-relaxed text-ink space-y-2 break-words ${className}`}>
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
+      components={{
+        h1: ({ children }) => <h3 className="text-base font-bold text-ink mt-3 mb-1">{children}</h3>,
+        h2: ({ children }) => <h4 className="text-sm font-bold text-ink mt-2.5 mb-1">{children}</h4>,
+        h3: ({ children }) => <h5 className="text-sm font-semibold text-ink mt-2 mb-1">{children}</h5>,
+        p: ({ children }) => <p className="leading-relaxed text-ink/95">{children}</p>,
+        ul: ({ children }) => <ul className="list-disc pl-5 space-y-1 text-ink/95">{children}</ul>,
+        ol: ({ children }) => <ol className="list-decimal pl-5 space-y-1.5 text-ink/95">{children}</ol>,
+        li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+        strong: ({ children }) => <strong className="font-semibold text-ink">{children}</strong>,
+        blockquote: ({ children }) => (
+          <blockquote className="border-l-2 border-brand/50 pl-3 italic text-muted my-2">
+            {children}
+          </blockquote>
+        ),
+        code: ({ className: codeClass, children }) => {
+          const isBlock = Boolean(codeClass && codeClass.includes('language-'));
+          if (isBlock) {
+            return (
+              <code className="block bg-surface-subtle border border-line rounded-lg p-3 text-xs font-mono text-ink overflow-x-auto my-2">
+                {children}
+              </code>
+            );
+          }
+          return (
+            <code className="px-1.5 py-0.5 rounded bg-surface-subtle border border-line text-xs font-mono text-ink">
+              {children}
+            </code>
+          );
+        },
+        pre: ({ children }) => <pre className="my-2 overflow-x-auto">{children}</pre>,
+        a: ({ href, children }) => (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-brand underline underline-offset-2 hover:opacity-80"
+          >
+            {children}
+          </a>
+        ),
+      }}
+    >
+      {content}
+    </ReactMarkdown>
+  </div>
+);
 
 function formatShortDate(value?: string | null): string {
   if (!value) return '—';
@@ -147,9 +239,38 @@ export const IssueDetailView: React.FC = () => {
   const [reopenComment, setReopenComment] = useState('');
   const [reopenAssigneeId, setReopenAssigneeId] = useState('');
   const [selectedEvidence, setSelectedEvidence] = useState<IssueAttachment | null>(null);
-  const [activeDetailTab, setActiveDetailTab] = useState<'issue' | 'activity'>('issue');
   const [actionLoading, setActionLoading] = useState<'status' | 'delete' | 'reopen' | null>(null);
+  const [copiedType, setCopiedType] = useState<'id' | 'link' | null>(null);
+  const [showOverflowMenu, setShowOverflowMenu] = useState(false);
+  const [activityFilter, setActivityFilter] = useState<'all' | 'comments' | 'history'>('all');
+  const [commentText, setCommentText] = useState('');
+  const [postingComment, setPostingComment] = useState(false);
+  const [inlineUpdating, setInlineUpdating] = useState<'state' | 'severity' | 'assignee' | null>(null);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [mediaUploadProgress, setMediaUploadProgress] = useState<number | null>(null);
+  const [dragOverMedia, setDragOverMedia] = useState(false);
+  const [showMobileDetails, setShowMobileDetails] = useState(false);
+  const overflowMenuRef = useRef<HTMLDivElement | null>(null);
+  const mediaInputRef = useRef<HTMLInputElement | null>(null);
   const submittingRef = useRef(false);
+
+  useEffect(() => {
+    if (!showOverflowMenu) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (overflowMenuRef.current && !overflowMenuRef.current.contains(event.target as Node)) {
+        setShowOverflowMenu(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowOverflowMenu(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [showOverflowMenu]);
 
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const showToast = (type: 'success' | 'error', text: string) => {
@@ -314,13 +435,290 @@ export const IssueDetailView: React.FC = () => {
     }
   };
 
+  const handleCopy = async (text: string, type: 'id' | 'link') => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedType(type);
+      showToast('success', type === 'id' ? 'Issue ID copied' : 'Issue link copied');
+      setTimeout(() => setCopiedType((prev) => (prev === type ? null : prev)), 2000);
+    } catch {
+      showToast('error', 'Failed to copy to clipboard');
+    }
+  };
+
+  const handleInlineUpdate = async (
+    field: 'state' | 'severity' | 'assignee',
+    patch: { state?: string; severity?: string; assigneeId?: string | null }
+  ) => {
+    if (!issue || inlineUpdating) return;
+    try {
+      setInlineUpdating(field);
+      const res = await apiFetch(`/api/issues/${issue.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to update issue');
+      showToast(
+        'success',
+        field === 'state'
+          ? 'Status updated.'
+          : field === 'severity'
+          ? 'Severity updated.'
+          : 'Assignee updated.'
+      );
+      invalidateIssueQueries(queryClient, currentUser?.id, issue.projectId);
+      invalidateProjectQueries(queryClient, currentUser?.id, issue.projectId, { issues: true });
+      await refetch();
+    } catch (err: any) {
+      showToast('error', err.message || 'Failed to update issue');
+    } finally {
+      setInlineUpdating(null);
+    }
+  };
+
+  const handlePostComment = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const trimmed = commentText.trim();
+    if (!issue || !trimmed || postingComment) return;
+    try {
+      setPostingComment(true);
+      const res = await apiFetch(`/api/issues/${issue.id}/comments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ comment: trimmed }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to post comment');
+      setCommentText('');
+      invalidateIssueQueries(queryClient, currentUser?.id, issue.projectId);
+      await refetch();
+    } catch (err: any) {
+      showToast('error', err.message || 'Failed to post comment');
+    } finally {
+      setPostingComment(false);
+    }
+  };
+
+  const handleDirectMediaFiles = async (fileList: FileList | File[]) => {
+    if (!issue || uploadingMedia) return;
+    const incoming = Array.from(fileList);
+    if (incoming.length === 0) return;
+
+    const existingVideos = (issue.attachments ?? []).filter(
+      (a) => a.fileType === 'VIDEO' || a.mimeType.startsWith('video/')
+    ).length;
+    const existingFiles = (issue.attachments ?? []).length - existingVideos;
+
+    const allowedVideoTypes = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
+    const videoFiles: File[] = [];
+    const regularFiles: File[] = [];
+
+    for (const file of incoming) {
+      const lower = file.name.toLowerCase();
+      const isVid =
+        file.type.startsWith('video/') ||
+        lower.endsWith('.mp4') ||
+        lower.endsWith('.webm') ||
+        lower.endsWith('.mov');
+      if (isVid) {
+        if (!allowedVideoTypes.has(file.type) && !/\.(mp4|webm|mov)$/i.test(lower)) {
+          showToast('error', `${file.name}: Only MP4, WEBM, or MOV videos are supported.`);
+          return;
+        }
+        if (file.size > 20 * 1024 * 1024) {
+          showToast('error', `${file.name}: Video exceeds 20 MB limit.`);
+          return;
+        }
+        videoFiles.push(file);
+      } else {
+        if (file.size > 5 * 1024 * 1024) {
+          showToast('error', `${file.name}: File exceeds 5 MB limit.`);
+          return;
+        }
+        regularFiles.push(file);
+      }
+    }
+
+    if (existingVideos + videoFiles.length > 2) {
+      showToast('error', 'Maximum 2 proof videos allowed per issue.');
+      return;
+    }
+    if (existingFiles + regularFiles.length > 5) {
+      showToast('error', 'Maximum 5 proof images/files allowed per issue.');
+      return;
+    }
+
+    try {
+      setUploadingMedia(true);
+      setMediaUploadProgress(videoFiles.length > 0 ? 0 : null);
+
+      const uploadedVideos: Array<{
+        publicId: string;
+        secureUrl: string;
+        fileName: string;
+        mimeType: string;
+        fileSize: number;
+      }> = [];
+
+      for (let i = 0; i < videoFiles.length; i++) {
+        const vid = videoFiles[i];
+        const mime =
+          vid.type ||
+          (vid.name.toLowerCase().endsWith('.webm')
+            ? 'video/webm'
+            : vid.name.toLowerCase().endsWith('.mov')
+            ? 'video/quicktime'
+            : 'video/mp4');
+        const sigRes = await apiFetch('/api/issues/video-upload-signature', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            projectId: issue.projectId,
+            fileSize: vid.size,
+            mimeType: mime,
+          }),
+        });
+        const sig = await sigRes.json().catch(() => ({}));
+        if (!sigRes.ok) throw new Error(sig.error || 'Failed to get video upload signature');
+
+        const formData = new FormData();
+        formData.append('file', vid);
+        formData.append('api_key', sig.apiKey);
+        formData.append('timestamp', String(sig.timestamp));
+        formData.append('signature', sig.signature);
+        formData.append('folder', sig.folder);
+
+        const cloudData = await new Promise<{ public_id: string; secure_url: string }>(
+          (resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', `https://api.cloudinary.com/v1_1/${sig.cloudName}/video/upload`);
+            xhr.upload.onprogress = (ev) => {
+              if (ev.lengthComputable) {
+                const overall = Math.round(((i + ev.loaded / ev.total) / videoFiles.length) * 100);
+                setMediaUploadProgress(overall);
+              }
+            };
+            xhr.onload = () => {
+              try {
+                const parsed = JSON.parse(xhr.responseText);
+                if (xhr.status >= 200 && xhr.status < 300 && parsed.secure_url) {
+                  resolve(parsed);
+                } else {
+                  reject(new Error(parsed?.error?.message || 'Cloudinary video upload failed'));
+                }
+              } catch {
+                reject(new Error('Invalid upload response'));
+              }
+            };
+            xhr.onerror = () => reject(new Error('Network error during video upload'));
+            xhr.send(formData);
+          }
+        );
+
+        uploadedVideos.push({
+          publicId: cloudData.public_id,
+          secureUrl: cloudData.secure_url,
+          fileName: vid.name,
+          mimeType: mime,
+          fileSize: vid.size,
+        });
+      }
+
+      const attachBody = new FormData();
+      regularFiles.forEach((f) => attachBody.append('evidence', f));
+      if (uploadedVideos.length > 0) {
+        attachBody.append('videos', JSON.stringify(uploadedVideos));
+      }
+
+      const attachRes = await apiFetch(`/api/issues/${issue.id}/attachments`, {
+        method: 'POST',
+        body: attachBody,
+      });
+      const attachData = await attachRes.json().catch(() => ({}));
+      if (!attachRes.ok) throw new Error(attachData.error || 'Failed to attach media');
+
+      showToast('success', 'Media attached to issue.');
+      invalidateIssueQueries(queryClient, currentUser?.id, issue.projectId);
+      await refetch();
+    } catch (err: any) {
+      showToast('error', err.message || 'Failed to upload media');
+    } finally {
+      setUploadingMedia(false);
+      setMediaUploadProgress(null);
+      if (mediaInputRef.current) mediaInputRef.current.value = '';
+    }
+  };
+
   if (isLoading) {
     return (
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
-        <div className="flex items-center justify-center min-h-[320px]">
-          <div className="flex items-center gap-3 text-muted">
-            <Loader2 className="w-5 h-5 animate-spin text-brand" />
-            <span className="text-sm font-medium">Loading issue details...</span>
+      <div
+        role="status"
+        aria-label="Loading issue details"
+        className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 animate-pulse"
+      >
+        {/* Top bar skeleton */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="h-9 w-36 rounded-xl bg-surface-subtle border border-line" />
+          <div className="flex items-center gap-2">
+            <div className="h-9 w-24 rounded-xl bg-surface-subtle border border-line" />
+            <div className="h-9 w-20 rounded-xl bg-surface-subtle border border-line" />
+            <div className="h-9 w-20 rounded-xl bg-surface-subtle border border-line" />
+          </div>
+        </div>
+
+        {/* Title & pills skeleton */}
+        <div className="bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <div className="space-y-2.5 flex-1 min-w-[220px]">
+              <div className="flex items-center gap-2">
+                <div className="h-5 w-16 rounded-full bg-surface-subtle" />
+                <div className="h-5 w-20 rounded-full bg-surface-subtle" />
+              </div>
+              <div className="h-7 w-2/3 rounded-lg bg-surface-subtle" />
+            </div>
+            <div className="h-9 w-52 rounded-xl bg-surface-subtle border border-line" />
+          </div>
+
+          {/* Metadata strip skeleton */}
+          <div className="pt-3 border-t border-line grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="space-y-1.5">
+                <div className="h-3 w-16 rounded bg-surface-subtle" />
+                <div className="h-4 w-28 rounded bg-surface-subtle" />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* 2-Column Content Skeleton */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 space-y-5">
+            <div className="bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-3">
+              <div className="h-4 w-28 rounded bg-surface-subtle" />
+              <div className="space-y-2">
+                <div className="h-3.5 w-full rounded bg-surface-subtle" />
+                <div className="h-3.5 w-11/12 rounded bg-surface-subtle" />
+                <div className="h-3.5 w-3/4 rounded bg-surface-subtle" />
+              </div>
+            </div>
+            <div className="bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-3">
+              <div className="h-4 w-40 rounded bg-surface-subtle" />
+              <div className="h-24 w-full rounded-xl bg-surface-subtle border border-line" />
+            </div>
+          </div>
+
+          <div className="lg:col-span-1">
+            <div className="bg-surface border border-line rounded-2xl p-5 space-y-4">
+              <div className="h-4 w-28 rounded bg-surface-subtle" />
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="flex items-center justify-between gap-2">
+                  <div className="h-3 w-20 rounded bg-surface-subtle" />
+                  <div className="h-4 w-28 rounded bg-surface-subtle" />
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>
@@ -389,11 +787,11 @@ export const IssueDetailView: React.FC = () => {
       ];
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="max-w-6xl mx-auto px-3 py-3 md:px-6 md:py-6 pb-24 lg:pb-8 space-y-4 md:space-y-6">
       {/* Toast Banner */}
       {toast && (
         <div
-          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl border shadow-lg text-xs font-semibold flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-200 ${
+          className={`fixed bottom-20 lg:bottom-5 right-4 sm:right-5 z-50 px-4 py-3 rounded-xl border shadow-lg text-xs font-semibold flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-200 ${
             toast.type === 'success'
               ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
               : 'bg-rose-500/15 border-rose-500/30 text-rose-700 dark:text-rose-300'
@@ -404,303 +802,326 @@ export const IssueDetailView: React.FC = () => {
       )}
 
       {/* Top Navigation & Header Bar */}
-      <div className="bg-surface border border-line rounded-xl p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={handleSmartBack}
-            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-muted hover:text-ink cursor-pointer transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back to Issues</span>
-          </button>
+      <div className="bg-surface border border-line rounded-xl p-4 md:p-5 flex flex-col gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div className="flex items-center gap-2.5 flex-wrap order-1">
+            <button
+              type="button"
+              onClick={handleSmartBack}
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-muted hover:text-ink cursor-pointer transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Back to Issues</span>
+            </button>
+            <span className="text-line">/</span>
+            <button
+              type="button"
+              onClick={() => handleCopy(issue.id, 'id')}
+              title="Click to copy full Issue ID"
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-surface-subtle hover:bg-surface-hover border border-line font-mono text-xs font-semibold text-muted hover:text-ink cursor-pointer transition-colors"
+            >
+              <span>#ISS-{issue.id.slice(-4).toUpperCase()}</span>
+              {copiedType === 'id' ? (
+                <Check className="w-3 h-3 text-emerald-500" />
+              ) : (
+                <Copy className="w-3 h-3 opacity-70" />
+              )}
+            </button>
+          </div>
 
-          {(canManageIssue || isReporter || isAssignee) && (
-            <div className="flex items-center flex-wrap gap-2">
-              {isClosed && (isReporter || canManageIssue) && (
+          <h1 className="text-lg sm:text-xl font-bold text-ink leading-snug break-words order-2 lg:hidden">
+            {issue.title}
+          </h1>
+
+          <div className="flex items-center flex-wrap gap-2 order-3 lg:order-2">
+            {/* Single Primary State Transition CTA */}
+            {isClosed && (isReporter || canManageIssue) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setReopenAssigneeId(issue.assigneeId || '');
+                  setReopenComment('');
+                  setShowReopenModal(true);
+                }}
+                disabled={actionLoading !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand hover:bg-brand-hover text-[var(--theme-on-brand)] cursor-pointer disabled:opacity-50 transition-colors"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Reopen Issue
+              </button>
+            )}
+
+            {isPendingVerification && (isReporter || canManageIssue) && (
+              <button
+                type="button"
+                onClick={handleVerifyCloseIssue}
+                disabled={actionLoading !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:opacity-50 transition-colors"
+              >
+                {actionLoading === 'status' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                )}
+                Verify &amp; Close
+              </button>
+            )}
+
+            {!isClosed && !isPendingVerification && (isAssignee || canManageIssue) && (
+              <button
+                type="button"
+                onClick={handleMarkIssueResolved}
+                disabled={actionLoading !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand hover:bg-brand-hover text-[var(--theme-on-brand)] cursor-pointer disabled:opacity-50 transition-colors"
+              >
+                {actionLoading === 'status' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                )}
+                Mark Resolved
+              </button>
+            )}
+
+            {!isClosed &&
+              !isPendingVerification &&
+              !(isAssignee || canManageIssue) &&
+              isReporter &&
+              !issue.assigneeId && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setReopenAssigneeId(issue.assigneeId || '');
-                    setReopenComment('');
-                    setShowReopenModal(true);
-                  }}
+                  onClick={handleCloseIssue}
                   disabled={actionLoading !== null}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-surface-subtle hover:bg-surface-hover text-ink border border-line cursor-pointer disabled:opacity-50 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand hover:bg-brand-hover text-[var(--theme-on-brand)] cursor-pointer disabled:opacity-50 transition-colors"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Reopen Issue
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Close Issue
                 </button>
               )}
 
-              {isPendingVerification && (isReporter || canManageIssue) && (
-                <>
+            {canManageIssue && (
+              <button
+                type="button"
+                onClick={() => setShowEditModal(true)}
+                disabled={actionLoading !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-surface-subtle hover:bg-surface-hover text-ink border border-line cursor-pointer disabled:opacity-50 transition-colors"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                Edit
+              </button>
+            )}
+
+            {/* Overflow Menu */}
+            <div className="relative" ref={overflowMenuRef}>
+              <button
+                type="button"
+                onClick={() => setShowOverflowMenu((prev) => !prev)}
+                aria-label="More issue actions"
+                className="p-1.5 rounded-lg bg-surface-subtle hover:bg-surface-hover text-muted hover:text-ink border border-line cursor-pointer transition-colors"
+              >
+                <MoreHorizontal className="w-4 h-4" />
+              </button>
+
+              {showOverflowMenu && (
+                <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-surface border border-line shadow-xl py-1.5 z-40">
                   <button
                     type="button"
-                    onClick={handleVerifyCloseIssue}
-                    disabled={actionLoading !== null}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 [[data-theme='light']_&]:bg-emerald-100 [[data-theme='light']_&]:hover:bg-emerald-200/80 [[data-theme='light']_&]:text-emerald-800 [[data-theme='light']_&]:border-emerald-300 cursor-pointer disabled:opacity-50 transition-colors"
+                    onClick={() => {
+                      handleCopy(window.location.href, 'link');
+                      setShowOverflowMenu(false);
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-xs font-medium text-ink hover:bg-surface-hover flex items-center gap-2 cursor-pointer"
                   >
-                    {actionLoading === 'status' ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                    )}
-                    Verify &amp; Close
+                    <Link2 className="w-3.5 h-3.5 text-muted" />
+                    <span>Copy Link</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => {
-                      setReopenAssigneeId(issue.assigneeId || '');
-                      setReopenComment('');
-                      setShowReopenModal(true);
+                      handleCopy(issue.id, 'id');
+                      setShowOverflowMenu(false);
                     }}
-                    disabled={actionLoading !== null}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 [[data-theme='light']_&]:bg-amber-100 [[data-theme='light']_&]:hover:bg-amber-200/80 [[data-theme='light']_&]:text-amber-900 [[data-theme='light']_&]:border-amber-300 cursor-pointer disabled:opacity-50 transition-colors"
+                    className="w-full px-3.5 py-2 text-left text-xs font-medium text-ink hover:bg-surface-hover flex items-center gap-2 cursor-pointer"
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    Not Resolved / Reassign
+                    <Copy className="w-3.5 h-3.5 text-muted" />
+                    <span>Copy Issue ID</span>
                   </button>
-                </>
-              )}
 
-              {!isClosed && !isPendingVerification && (
-                <>
-                  {(isAssignee || canManageIssue) && (
+                  {isPendingVerification && (isReporter || canManageIssue) && (
                     <button
                       type="button"
-                      onClick={handleMarkIssueResolved}
-                      disabled={actionLoading !== null}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand hover:bg-brand-hover text-[var(--theme-on-brand)] cursor-pointer disabled:opacity-50 transition-colors"
+                      onClick={() => {
+                        setShowOverflowMenu(false);
+                        setReopenAssigneeId(issue.assigneeId || '');
+                        setReopenComment('');
+                        setShowReopenModal(true);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-medium text-amber-500 [[data-theme='light']_&]:text-amber-700 hover:bg-surface-hover flex items-center gap-2 cursor-pointer"
                     >
-                      {actionLoading === 'status' ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                      )}
-                      Mark Resolved
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Not Resolved / Reassign</span>
                     </button>
                   )}
-                  {((isReporter && (!issue.assigneeId || issue.assigneeId === currentUser?.id)) ||
-                    canManageIssue) && (
-                    <button
-                      type="button"
-                      onClick={handleCloseIssue}
-                      disabled={actionLoading !== null}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 [[data-theme='light']_&]:bg-emerald-100 [[data-theme='light']_&]:hover:bg-emerald-200/80 [[data-theme='light']_&]:text-emerald-800 [[data-theme='light']_&]:border-emerald-300 cursor-pointer disabled:opacity-50 transition-colors"
-                    >
-                      {actionLoading === 'status' ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                      )}
-                      Close Issue
-                    </button>
+
+                  {!isClosed &&
+                    !isPendingVerification &&
+                    ((isReporter && (!issue.assigneeId || issue.assigneeId === currentUser?.id)) ||
+                      canManageIssue) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowOverflowMenu(false);
+                          handleCloseIssue();
+                        }}
+                        className="w-full px-3.5 py-2 text-left text-xs font-medium text-ink hover:bg-surface-hover flex items-center gap-2 cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                        <span>Close Issue</span>
+                      </button>
+                    )}
+
+                  {canManageIssue && (
+                    <>
+                      <div className="my-1 border-t border-line" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowOverflowMenu(false);
+                          setShowDeleteModal(true);
+                        }}
+                        className="w-full px-3.5 py-2 text-left text-xs font-semibold text-rose-500 [[data-theme='light']_&]:text-rose-600 hover:bg-rose-500/10 flex items-center gap-2 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete Issue</span>
+                      </button>
+                    </>
                   )}
-                </>
-              )}
-
-              {canManageIssue && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setShowEditModal(true)}
-                    disabled={actionLoading !== null}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-surface-subtle hover:bg-surface-hover text-ink border border-line cursor-pointer disabled:opacity-50 transition-colors"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                    Edit
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowDeleteModal(true)}
-                    disabled={actionLoading !== null}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/25 cursor-pointer disabled:opacity-50 transition-colors"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Delete
-                  </button>
-                </>
+                </div>
               )}
             </div>
-          )}
+          </div>
         </div>
 
-        <div className="space-y-2.5">
-          <h1 className="text-xl font-bold text-ink leading-snug break-words">{issue.title}</h1>
-          <div className="flex items-center flex-wrap gap-2">
-            <span
-              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${getIssueSeverityBadgeClasses(
-                issue.severity
+        <h1 className="hidden lg:block text-xl font-bold text-ink leading-snug break-words">
+          {issue.title}
+        </h1>
+      </div>
+
+      {/* Mobile Compact Triage Bar (lg:hidden) */}
+      <div className="lg:hidden bg-surface border border-line rounded-xl p-3 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+        <div className="space-y-1">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted block">
+            Status
+          </span>
+          {canManageIssue || isReporter || isAssignee ? (
+            <SoftSelect
+              value={issue.state}
+              disabled={inlineUpdating === 'state'}
+              className={`[&>button]:py-1.5 [&>button]:px-2.5 [&>button]:text-[11px] ${getStatusSelectClasses(
+                issue.state
               )}`}
-            >
-              {issue.severity}
-            </span>
+              onChange={(nextState) => {
+                if (nextState !== issue.state) {
+                  handleInlineUpdate('state', { state: nextState });
+                }
+              }}
+              options={[
+                { value: 'Open', label: 'Open' },
+                { value: 'In progress', label: 'In Progress' },
+                { value: 'Pending Verification', label: 'Pending Verification' },
+                { value: 'Closed', label: 'Closed' },
+              ]}
+            />
+          ) : (
             <span
-              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${getIssueStatusBadgeClasses(
+              className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ${getIssueStatusBadgeClasses(
                 issue.state
               )}`}
             >
               {getIssueStatusLabel(issue.state)}
             </span>
-            {issue.subProject && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-surface-subtle text-muted border border-line">
-                <Layers className="w-3 h-3" />
-                {issue.subProject.name} ({issue.subProject.type})
-              </span>
-            )}
-            <span className="inline-flex items-center gap-1.5 text-xs text-muted ml-1">
-              <Calendar className="w-3.5 h-3.5" />
-              <span>Raised on {formatShortDate(issue.createdAt || issue.raisedAt)}</span>
+          )}
+        </div>
+
+        <div className="space-y-1">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted flex items-center gap-1.5">
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${getSeverityDotClass(issue.severity)}`} />
+            Severity
+          </span>
+          {canManageIssue ? (
+            <SoftSelect
+              value={issue.severity}
+              disabled={inlineUpdating === 'severity'}
+              className={`[&>button]:py-1.5 [&>button]:px-2.5 [&>button]:text-[11px] ${getSeveritySelectClasses(
+                issue.severity
+              )}`}
+              onChange={(nextSeverity) => {
+                if (nextSeverity !== issue.severity) {
+                  handleInlineUpdate('severity', { severity: nextSeverity });
+                }
+              }}
+              options={[
+                { value: 'Critical', label: 'Critical' },
+                { value: 'Major', label: 'Major' },
+                { value: 'Minor', label: 'Minor' },
+              ]}
+            />
+          ) : (
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${getIssueSeverityBadgeClasses(
+                issue.severity
+              )}`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${getSeverityDotClass(issue.severity)}`} />
+              {issue.severity}
             </span>
-          </div>
+          )}
+        </div>
+
+        <div className="space-y-1 col-span-2 sm:col-span-1">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted block">
+            Assignee
+          </span>
+          {canManageIssue ? (
+            <SoftSelect
+              value={issue.assigneeId || ''}
+              disabled={inlineUpdating === 'assignee'}
+              searchable={assignableMembers.length > 6}
+              searchPlaceholder="Search member..."
+              className="[&>button]:py-1.5 [&>button]:px-2.5 [&>button]:text-[11px]"
+              onChange={(nextAssigneeId) => {
+                const normalized = nextAssigneeId || null;
+                if (normalized !== (issue.assigneeId || null)) {
+                  handleInlineUpdate('assignee', { assigneeId: normalized });
+                }
+              }}
+              options={[
+                { value: '', label: 'Unassigned' },
+                ...assignableMembers.map((m) => ({
+                  value: m.id,
+                  label: m.name,
+                })),
+              ]}
+            />
+          ) : (
+            <div className="text-xs font-medium text-ink truncate py-1">
+              {issue.assignee?.name || 'Unassigned'}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* View Switcher: Issue View vs Activity Trail */}
-      <div className="inline-flex items-center p-1 rounded-xl bg-surface border border-line gap-1">
-        <button
-          type="button"
-          onClick={() => setActiveDetailTab('issue')}
-          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-            activeDetailTab === 'issue'
-              ? 'bg-brand text-[var(--theme-on-brand)] shadow-xs'
-              : 'text-muted hover:text-ink hover:bg-surface-hover'
-          }`}
-        >
-          <FileText className="w-3.5 h-3.5" />
-          <span>Issue View</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveDetailTab('activity')}
-          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-            activeDetailTab === 'activity'
-              ? 'bg-brand text-[var(--theme-on-brand)] shadow-xs'
-              : 'text-muted hover:text-ink hover:bg-surface-hover'
-          }`}
-        >
-          <History className="w-3.5 h-3.5" />
-          <span>Activity Trail</span>
-          <span
-            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
-              activeDetailTab === 'activity'
-                ? 'bg-white/20 text-[var(--theme-on-brand)]'
-                : 'bg-surface-subtle text-muted border border-line'
-            }`}
-          >
-            {timelineLogs.length}
-          </span>
-        </button>
-      </div>
-
-      {activeDetailTab === 'activity' ? (
-        <section className="bg-surface border border-line rounded-xl p-5 sm:p-6 space-y-5">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted flex items-center gap-1.5">
-              <History className="w-3.5 h-3.5" />
-              Activity Trail ({timelineLogs.length})
-            </h2>
-          </div>
-
-          <div className="relative pl-6 space-y-6 before:content-[''] before:absolute before:left-[11px] before:top-2 before:bottom-2 before:w-px before:bg-line">
-            {timelineLogs.map((log) => {
-              const isStatusClosed =
-                log.action === 'STATUS_CHANGED' &&
-                (log.toValue === 'Closed' || log.toValue === 'Resolved');
-              const isStatus = log.action === 'STATUS_CHANGED';
-              const isAssignee = log.action === 'ASSIGNEE_CHANGED';
-              const isSeverity = log.action === 'SEVERITY_CHANGED';
-              const isAttachment =
-                log.action === 'ATTACHMENT_ADDED' || log.action === 'ATTACHMENT_REMOVED';
-              const isCreated = log.action === 'CREATED';
-
-              let dotClasses = 'bg-amber-500/15 text-amber-400 border-amber-500/40 [[data-theme="light"]_&]:bg-amber-100 [[data-theme="light"]_&]:text-amber-700 [[data-theme="light"]_&]:border-amber-300';
-              let IconComp = Pencil;
-
-              if (isCreated) {
-                dotClasses = 'bg-brand/15 text-brand border-brand/40';
-                IconComp = Plus;
-              } else if (isStatusClosed) {
-                dotClasses = 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40 [[data-theme="light"]_&]:bg-emerald-100 [[data-theme="light"]_&]:text-emerald-700 [[data-theme="light"]_&]:border-emerald-300';
-                IconComp = CheckCircle2;
-              } else if (isStatus) {
-                dotClasses = 'bg-amber-500/15 text-amber-400 border-amber-500/40 [[data-theme="light"]_&]:bg-amber-100 [[data-theme="light"]_&]:text-amber-700 [[data-theme="light"]_&]:border-amber-300';
-                IconComp = RotateCcw;
-              } else if (isAssignee) {
-                dotClasses = 'bg-sky-500/15 text-sky-400 border-sky-500/40 [[data-theme="light"]_&]:bg-sky-100 [[data-theme="light"]_&]:text-sky-700 [[data-theme="light"]_&]:border-sky-300';
-                IconComp = UserCheck;
-              } else if (isSeverity) {
-                dotClasses = 'bg-red-500/15 text-red-400 border-red-500/40 [[data-theme="light"]_&]:bg-red-100 [[data-theme="light"]_&]:text-red-700 [[data-theme="light"]_&]:border-red-300';
-                IconComp = AlertTriangle;
-              } else if (isAttachment) {
-                dotClasses = 'bg-surface-subtle text-muted border-line';
-                IconComp = Paperclip;
-              }
-
-              return (
-                <div key={log.id} className="relative flex items-start justify-between gap-4 flex-wrap sm:flex-nowrap">
-                  <span
-                    className={`absolute -left-6 top-0.5 w-6 h-6 rounded-full border flex items-center justify-center ${dotClasses}`}
-                  >
-                    <IconComp className="w-3 h-3" />
-                  </span>
-
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex items-center flex-wrap gap-2">
-                      {log.actor?.avatarUrl ? (
-                        <img
-                          src={log.actor.avatarUrl}
-                          alt={log.actor.name}
-                          className="w-5 h-5 rounded-full object-cover border border-line shrink-0"
-                        />
-                      ) : (
-                        <span className="w-5 h-5 rounded-full bg-brand/15 text-brand border border-brand/25 flex items-center justify-center text-[10px] font-bold shrink-0">
-                          {getInitials(log.actor?.name)}
-                        </span>
-                      )}
-                      <span className="text-xs font-semibold text-ink">
-                        {log.actor?.name || 'System'}
-                      </span>
-                      <span className="text-xs text-muted">{log.summary}</span>
-                    </div>
-
-                    {log.fromValue && log.toValue && (
-                      <div className="inline-flex items-center gap-1.5 flex-wrap text-[11px]">
-                        <span className="px-2 py-0.5 rounded-md bg-surface-subtle border border-line text-muted font-medium">
-                          {log.fromValue}
-                        </span>
-                        <ArrowRight className="w-3 h-3 text-muted shrink-0" />
-                        <span className="px-2 py-0.5 rounded-md bg-surface-subtle border border-line text-ink font-semibold">
-                          {log.toValue}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  <span className="text-[11px] text-muted tabular-nums whitespace-nowrap shrink-0">
-                    {formatDateTime(log.createdAt)}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      ) : (
-        /* 2-Column Main Content + Metadata Sidebar */
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        {/* Left Main Column (below metadata on mobile, left 2 cols on desktop) */}
-        <div className="order-2 lg:order-1 lg:col-span-2 space-y-5">
+      {/* 2-Column Main Content + Sticky Metadata Sidebar */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6 items-start">
+        {/* Left Main Column */}
+        <div className="lg:col-span-2 space-y-4 md:space-y-5">
           {/* Description Card */}
-          <section className="bg-surface border border-line rounded-xl p-5 space-y-3">
+          <section className="bg-surface border border-line rounded-xl p-4 md:p-5 space-y-3">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
               Description
             </h2>
             {issue.detail?.trim() ? (
-              <p className="text-sm whitespace-pre-wrap leading-relaxed text-ink">
-                {issue.detail}
-              </p>
+              <MarkdownContent content={issue.detail} />
             ) : (
               <p className="text-sm text-muted italic">No description provided.</p>
             )}
@@ -710,7 +1131,7 @@ export const IssueDetailView: React.FC = () => {
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                   Resolution Note
                 </p>
-                <p className="text-sm whitespace-pre-wrap text-ink">{issue.resolutionNote}</p>
+                <MarkdownContent content={issue.resolutionNote} />
               </div>
             )}
 
@@ -719,35 +1140,109 @@ export const IssueDetailView: React.FC = () => {
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                   Reopen Reason
                 </p>
-                <p className="text-sm whitespace-pre-wrap text-ink">{issue.reopenComment}</p>
+                <MarkdownContent content={issue.reopenComment} />
               </div>
             )}
           </section>
 
           {/* Steps to Reproduce Card (hidden when empty/null) */}
           {issue.stepsToReproduce?.trim() && (
-            <section className="bg-surface-subtle border border-line rounded-xl p-4 sm:p-5 space-y-2.5">
+            <section className="bg-amber-500/[0.04] [[data-theme='light']_&]:bg-amber-50/70 border border-line border-l-4 border-l-amber-500/70 rounded-xl p-4 sm:p-5 space-y-2.5">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
                 Steps to Reproduce
               </h2>
-              <p className="text-sm whitespace-pre-wrap leading-relaxed text-ink">
-                {issue.stepsToReproduce}
-              </p>
+              <MarkdownContent content={issue.stepsToReproduce} />
             </section>
           )}
 
-          {/* Proof / Evidence Attachments Card */}
-          <section className="bg-surface border border-line rounded-xl p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
+          {/* Media & Evidence Card */}
+          <section
+            onDragOver={(e) => {
+              if (!(canManageIssue || isReporter || isAssignee)) return;
+              e.preventDefault();
+              setDragOverMedia(true);
+            }}
+            onDragLeave={() => setDragOverMedia(false)}
+            onDrop={(e) => {
+              if (!(canManageIssue || isReporter || isAssignee)) return;
+              e.preventDefault();
+              setDragOverMedia(false);
+              if (e.dataTransfer.files?.length) {
+                handleDirectMediaFiles(e.dataTransfer.files);
+              }
+            }}
+            className={`bg-surface border rounded-xl p-4 md:p-5 space-y-4 transition-colors ${
+              dragOverMedia ? 'border-brand ring-2 ring-brand/20' : 'border-line'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 flex-wrap">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-muted flex items-center gap-1.5">
                 <Paperclip className="w-3.5 h-3.5" />
-                Proof / Evidence Attachments ({attachments.length})
+                Media &amp; Evidence ({attachments.length})
               </h2>
+
+              {(canManageIssue || isReporter || isAssignee) && (
+                <>
+                  <input
+                    ref={mediaInputRef}
+                    type="file"
+                    multiple
+                    accept="image/*,video/mp4,video/webm,video/quicktime,.pdf,.doc,.docx,.xls,.xlsx,.txt"
+                    onChange={(e) => {
+                      if (e.target.files?.length) {
+                        handleDirectMediaFiles(e.target.files);
+                      }
+                    }}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => mediaInputRef.current?.click()}
+                    disabled={uploadingMedia}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-surface-subtle hover:bg-surface-hover text-ink border border-line cursor-pointer disabled:opacity-50 transition-colors"
+                  >
+                    {uploadingMedia ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-brand" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5 text-brand" />
+                    )}
+                    <span>
+                      {uploadingMedia
+                        ? mediaUploadProgress !== null
+                          ? `Uploading ${mediaUploadProgress}%`
+                          : 'Uploading...'
+                        : '+ Add Media'}
+                    </span>
+                  </button>
+                </>
+              )}
             </div>
 
+            {uploadingMedia && mediaUploadProgress !== null && (
+              <div className="w-full h-1.5 rounded-full bg-surface-subtle overflow-hidden">
+                <div
+                  className="h-full bg-brand transition-all duration-150"
+                  style={{ width: `${mediaUploadProgress}%` }}
+                />
+              </div>
+            )}
+
             {attachments.length === 0 ? (
-              <div className="bg-surface-subtle border border-dashed border-line rounded-xl p-6 text-center">
-                <p className="text-xs text-muted">No evidence attachments uploaded for this issue.</p>
+              <div
+                onClick={() => {
+                  if (canManageIssue || isReporter || isAssignee) {
+                    mediaInputRef.current?.click();
+                  }
+                }}
+                className={`bg-surface-subtle border border-dashed border-line rounded-xl p-6 text-center ${
+                  canManageIssue || isReporter || isAssignee ? 'cursor-pointer hover:border-brand/50' : ''
+                }`}
+              >
+                <p className="text-xs text-muted">
+                  No media or evidence attached yet.
+                  {(canManageIssue || isReporter || isAssignee) &&
+                    ' Drag & drop screenshots or .mp4/.webm recordings here, or click + Add Media.'}
+                </p>
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -771,24 +1266,37 @@ export const IssueDetailView: React.FC = () => {
                       className="group bg-surface-subtle border border-line rounded-xl overflow-hidden flex flex-col"
                     >
                       {isVideo ? (
-                        <div className="bg-black border-b border-line">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedEvidence(att)}
+                          className="relative h-40 w-full bg-black overflow-hidden cursor-pointer border-b border-line"
+                        >
                           <video
                             src={previewUrl}
-                            controls
                             preload="metadata"
-                            className="w-full max-h-80 rounded-t-lg bg-black"
+                            muted
+                            playsInline
+                            className="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity"
                           />
-                        </div>
+                          <div className="absolute inset-0 bg-black/25 group-hover:bg-black/40 transition-colors flex items-center justify-center">
+                            <span className="w-11 h-11 rounded-full bg-white/90 text-black shadow-lg flex items-center justify-center group-hover:scale-105 transition-transform">
+                              <Play className="w-5 h-5 fill-current ml-0.5" />
+                            </span>
+                          </div>
+                          <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/70 text-white text-[10px] font-semibold uppercase tracking-wider">
+                            Video
+                          </span>
+                        </button>
                       ) : isImage ? (
                         <button
                           type="button"
                           onClick={() => setSelectedEvidence(att)}
-                          className="relative h-36 w-full bg-canvas overflow-hidden cursor-pointer border-b border-line"
+                          className="relative h-48 w-full bg-neutral-900/5 overflow-hidden cursor-pointer border-b border-line"
                         >
                           <img
                             src={previewUrl}
                             alt={att.fileName}
-                            className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200"
+                            className="w-full h-full object-contain group-hover:scale-[1.02] transition-transform duration-200"
                           />
                           <div className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center">
                             <span className="opacity-0 group-hover:opacity-100 transition-opacity inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/70 text-white text-[11px] font-medium">
@@ -858,10 +1366,301 @@ export const IssueDetailView: React.FC = () => {
               </div>
             )}
           </section>
+
+          {/* Mobile Collapsible Additional Details Accordion (lg:hidden) */}
+          <section className="lg:hidden bg-surface border border-line rounded-xl overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowMobileDetails((prev) => !prev)}
+              aria-expanded={showMobileDetails}
+              className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-surface-hover/60 cursor-pointer transition-colors"
+            >
+              <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+                Issue Details
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 text-muted transition-transform duration-200 ${
+                  showMobileDetails ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {showMobileDetails && (
+              <div className="px-4 pb-4 pt-2 border-t border-line space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <p className="text-[11px] font-medium text-muted">Created On</p>
+                    <p className="text-xs font-semibold text-ink mt-0.5">
+                      {formatDateTime(issue.createdAt || issue.raisedAt)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-medium text-muted">Last Updated</p>
+                    <p className="text-xs font-semibold text-ink mt-0.5">
+                      {formatDateTime(issue.updatedAt || issue.raisedAt)}
+                    </p>
+                  </div>
+                  {issue.closedAt && (
+                    <div className="col-span-2">
+                      <p className="text-[11px] font-medium text-muted">Closed On</p>
+                      <p className="text-xs font-semibold text-ink mt-0.5">
+                        {formatDateTime(issue.closedAt)}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1.5 pt-3 border-t border-line">
+                  <p className="text-[11px] font-medium text-muted">Project</p>
+                  {issue.project ? (
+                    <Link
+                      to={`/projects/${issue.project.id}`}
+                      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-subtle hover:bg-surface-hover border border-line text-xs font-semibold text-ink transition-colors max-w-full"
+                    >
+                      <FolderKanban className="w-3.5 h-3.5 text-brand shrink-0" />
+                      <span className="truncate">
+                        {issue.project.name}
+                        {issue.subProject ? ` · ${issue.subProject.name}` : ''}
+                      </span>
+                    </Link>
+                  ) : (
+                    <span className="text-xs text-muted">—</span>
+                  )}
+                </div>
+
+                <div className="space-y-1.5 pt-3 border-t border-line">
+                  <p className="text-[11px] font-medium text-muted">Raised By</p>
+                  <UserChip user={issue.raiser} fallbackText="Unknown" />
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Inline Activity & Discussion Section */}
+          <section className="bg-surface border border-line rounded-xl p-4 md:p-5 space-y-5">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-muted flex items-center gap-1.5">
+                <MessageSquare className="w-3.5 h-3.5" />
+                Activity &amp; Discussion ({timelineLogs.length})
+              </h2>
+
+              <div className="inline-flex items-center p-0.5 rounded-lg bg-surface-subtle border border-line">
+                {(['all', 'comments', 'history'] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setActivityFilter(tab)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold capitalize cursor-pointer transition-colors ${
+                      activityFilter === tab
+                        ? 'bg-surface text-ink shadow-xs'
+                        : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {tab}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {(() => {
+              const filteredLogs = timelineLogs.filter((log) => {
+                if (activityFilter === 'comments') return log.action === 'COMMENT';
+                if (activityFilter === 'history') return log.action !== 'COMMENT';
+                return true;
+              });
+
+              if (filteredLogs.length === 0) {
+                return (
+                  <p className="text-xs text-muted py-3 text-center">
+                    {activityFilter === 'comments'
+                      ? 'No comments yet. Start the discussion below.'
+                      : 'No activity events recorded.'}
+                  </p>
+                );
+              }
+
+              return (
+                <div className="relative sm:pl-6 space-y-4 sm:space-y-5 sm:before:content-[''] sm:before:absolute sm:before:left-[11px] sm:before:top-2 sm:before:bottom-2 sm:before:w-px sm:before:bg-line">
+                  {filteredLogs.map((log) => {
+                    const isComment = log.action === 'COMMENT';
+                    const isStatusClosed =
+                      log.action === 'STATUS_CHANGED' &&
+                      (log.toValue === 'Closed' || log.toValue === 'Resolved');
+                    const isStatus = log.action === 'STATUS_CHANGED';
+                    const isAssignee = log.action === 'ASSIGNEE_CHANGED';
+                    const isSeverity = log.action === 'SEVERITY_CHANGED';
+                    const isAttachment =
+                      log.action === 'ATTACHMENT_ADDED' || log.action === 'ATTACHMENT_REMOVED';
+                    const isCreated = log.action === 'CREATED';
+
+                    let dotClasses =
+                      'bg-amber-500/15 text-amber-400 border-amber-500/40 [[data-theme="light"]_&]:bg-amber-100 [[data-theme="light"]_&]:text-amber-700 [[data-theme="light"]_&]:border-amber-300';
+                    let IconComp = Pencil;
+
+                    if (isComment) {
+                      dotClasses = 'bg-brand/15 text-brand border-brand/40';
+                      IconComp = MessageSquare;
+                    } else if (isCreated) {
+                      dotClasses = 'bg-brand/15 text-brand border-brand/40';
+                      IconComp = Plus;
+                    } else if (isStatusClosed) {
+                      dotClasses =
+                        'bg-emerald-500/15 text-emerald-400 border-emerald-500/40 [[data-theme="light"]_&]:bg-emerald-100 [[data-theme="light"]_&]:text-emerald-700 [[data-theme="light"]_&]:border-emerald-300';
+                      IconComp = CheckCircle2;
+                    } else if (isStatus) {
+                      dotClasses =
+                        'bg-amber-500/15 text-amber-400 border-amber-500/40 [[data-theme="light"]_&]:bg-amber-100 [[data-theme="light"]_&]:text-amber-700 [[data-theme="light"]_&]:border-amber-300';
+                      IconComp = RotateCcw;
+                    } else if (isAssignee) {
+                      dotClasses =
+                        'bg-sky-500/15 text-sky-400 border-sky-500/40 [[data-theme="light"]_&]:bg-sky-100 [[data-theme="light"]_&]:text-sky-700 [[data-theme="light"]_&]:border-sky-300';
+                      IconComp = UserCheck;
+                    } else if (isSeverity) {
+                      dotClasses =
+                        'bg-red-500/15 text-red-400 border-red-500/40 [[data-theme="light"]_&]:bg-red-100 [[data-theme="light"]_&]:text-red-700 [[data-theme="light"]_&]:border-red-300';
+                      IconComp = AlertTriangle;
+                    } else if (isAttachment) {
+                      dotClasses = 'bg-surface-subtle text-muted border-line';
+                      IconComp = Paperclip;
+                    }
+
+                    if (isComment) {
+                      return (
+                        <div key={log.id} className="relative">
+                          <span
+                            className={`hidden sm:flex absolute -left-6 top-1 w-6 h-6 rounded-full border items-center justify-center ${dotClasses}`}
+                          >
+                            <IconComp className="w-3 h-3" />
+                          </span>
+
+                          <div className="bg-surface-subtle border border-line rounded-xl p-3.5 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className={`sm:hidden w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${dotClasses}`}
+                                >
+                                  <IconComp className="w-2.5 h-2.5" />
+                                </span>
+                                {log.actor?.avatarUrl ? (
+                                  <img
+                                    src={log.actor.avatarUrl}
+                                    alt={log.actor.name}
+                                    className="w-5 h-5 rounded-full object-cover border border-line shrink-0"
+                                  />
+                                ) : (
+                                  <span className="w-5 h-5 rounded-full bg-brand/15 text-brand border border-brand/25 flex items-center justify-center text-[10px] font-bold shrink-0">
+                                    {getInitials(log.actor?.name)}
+                                  </span>
+                                )}
+                                <span className="text-xs font-semibold text-ink truncate">
+                                  {log.actor?.name || 'User'}
+                                </span>
+                              </div>
+                              <span className="text-[11px] text-muted tabular-nums shrink-0">
+                                {formatDateTime(log.createdAt)}
+                              </span>
+                            </div>
+                            <MarkdownContent content={log.summary} />
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div key={log.id} className="relative space-y-1.5">
+                        <span
+                          className={`hidden sm:flex absolute -left-6 top-0.5 w-6 h-6 rounded-full border items-center justify-center ${dotClasses}`}
+                        >
+                          <IconComp className="w-3 h-3" />
+                        </span>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`sm:hidden w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${dotClasses}`}
+                            >
+                              <IconComp className="w-2.5 h-2.5" />
+                            </span>
+                            {log.actor?.avatarUrl ? (
+                              <img
+                                src={log.actor.avatarUrl}
+                                alt={log.actor.name}
+                                className="w-5 h-5 rounded-full object-cover border border-line shrink-0"
+                              />
+                            ) : (
+                              <span className="w-5 h-5 rounded-full bg-brand/15 text-brand border border-brand/25 flex items-center justify-center text-[10px] font-bold shrink-0">
+                                {getInitials(log.actor?.name)}
+                              </span>
+                            )}
+                            <span className="text-xs font-semibold text-ink truncate">
+                              {log.actor?.name || 'System'}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-muted tabular-nums whitespace-nowrap shrink-0">
+                            {formatDateTime(log.createdAt)}
+                          </span>
+                        </div>
+
+                        <div className="pl-0 space-y-1.5">
+                          <p className="text-xs text-muted leading-relaxed break-words">
+                            {log.summary}
+                          </p>
+
+                          {log.fromValue && log.toValue && (
+                            <div className="inline-flex items-center gap-1.5 flex-wrap text-[11px]">
+                              <span className="px-2 py-0.5 rounded-md bg-surface-subtle border border-line text-muted font-medium">
+                                {log.fromValue}
+                              </span>
+                              <ArrowRight className="w-3 h-3 text-muted shrink-0" />
+                              <span className="px-2 py-0.5 rounded-md bg-surface-subtle border border-line text-ink font-semibold">
+                                {log.toValue}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+
+            {/* Comment Composer */}
+            <form onSubmit={handlePostComment} className="pt-3 border-t border-line space-y-2.5">
+              <textarea
+                rows={3}
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    handlePostComment();
+                  }
+                }}
+                placeholder="Write a comment... (Markdown supported, Ctrl/Cmd + Enter to post)"
+                className="w-full rounded-xl bg-surface-subtle border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted focus:outline-none focus:border-brand resize-y"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-muted">Supports **bold**, `code`, and lists</span>
+                <button
+                  type="submit"
+                  disabled={!commentText.trim() || postingComment}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-brand hover:bg-brand-hover text-[var(--theme-on-brand)] cursor-pointer disabled:opacity-50 transition-colors"
+                >
+                  {postingComment ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5" />
+                  )}
+                  <span>Comment</span>
+                </button>
+              </div>
+            </form>
+          </section>
         </div>
 
-        {/* Metadata Sidebar (top on mobile, right sidebar on desktop) */}
-        <aside className="order-1 lg:order-2 lg:col-span-1">
+        {/* Desktop Sticky Metadata & Inline Triage Sidebar (lg+) */}
+        <aside className="hidden lg:block lg:col-span-1 lg:sticky lg:top-6 self-start">
           <div className="bg-surface border border-line rounded-xl p-5 space-y-5">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
               Issue Details
@@ -902,8 +1701,8 @@ export const IssueDetailView: React.FC = () => {
               )}
             </div>
 
-            {/* Project */}
-            <div className="space-y-1.5">
+            {/* Project & Module */}
+            <div className="space-y-2">
               <p className="text-xs font-medium text-muted">Project</p>
               {issue.project ? (
                 <Link
@@ -911,45 +1710,111 @@ export const IssueDetailView: React.FC = () => {
                   className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-subtle hover:bg-surface-hover border border-line text-xs font-semibold text-ink transition-colors max-w-full"
                 >
                   <FolderKanban className="w-3.5 h-3.5 text-brand shrink-0" />
-                  <span className="truncate">{issue.project.name}</span>
+                  <span className="truncate">
+                    {issue.project.name}
+                    {issue.subProject ? ` · ${issue.subProject.name}` : ''}
+                  </span>
                 </Link>
               ) : (
                 <span className="text-sm text-muted">—</span>
               )}
             </div>
 
-            {/* Status & Severity */}
-            <div className="grid grid-cols-2 gap-3 pt-1 border-t border-line">
-              <div className="space-y-1.5 pt-2">
+            {/* Inline Triage: Status & Severity */}
+            <div className="grid grid-cols-1 gap-3 pt-3 border-t border-line">
+              <div className="space-y-1.5">
                 <p className="text-xs font-medium text-muted">Status</p>
-                <div>
-                  <span
-                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${getIssueStatusBadgeClasses(
-                      issue.state
-                    )}`}
-                  >
-                    {getIssueStatusLabel(issue.state)}
-                  </span>
-                </div>
+                {canManageIssue || isReporter || isAssignee ? (
+                  <SoftSelect
+                    value={issue.state}
+                    disabled={inlineUpdating === 'state'}
+                    className={getStatusSelectClasses(issue.state)}
+                    onChange={(nextState) => {
+                      if (nextState !== issue.state) {
+                        handleInlineUpdate('state', { state: nextState });
+                      }
+                    }}
+                    options={[
+                      { value: 'Open', label: 'Open' },
+                      { value: 'In progress', label: 'In Progress' },
+                      { value: 'Pending Verification', label: 'Pending Verification' },
+                      { value: 'Closed', label: 'Closed' },
+                    ]}
+                  />
+                ) : (
+                  <div>
+                    <span
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${getIssueStatusBadgeClasses(
+                        issue.state
+                      )}`}
+                    >
+                      {getIssueStatusLabel(issue.state)}
+                    </span>
+                  </div>
+                )}
               </div>
-              <div className="space-y-1.5 pt-2">
-                <p className="text-xs font-medium text-muted">Severity</p>
-                <div>
-                  <span
-                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${getIssueSeverityBadgeClasses(
-                      issue.severity
-                    )}`}
-                  >
-                    {issue.severity}
-                  </span>
-                </div>
+
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-muted flex items-center gap-1.5">
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${getSeverityDotClass(issue.severity)}`} />
+                  Severity
+                </p>
+                {canManageIssue ? (
+                  <SoftSelect
+                    value={issue.severity}
+                    disabled={inlineUpdating === 'severity'}
+                    className={getSeveritySelectClasses(issue.severity)}
+                    onChange={(nextSeverity) => {
+                      if (nextSeverity !== issue.severity) {
+                        handleInlineUpdate('severity', { severity: nextSeverity });
+                      }
+                    }}
+                    options={[
+                      { value: 'Critical', label: 'Critical' },
+                      { value: 'Major', label: 'Major' },
+                      { value: 'Minor', label: 'Minor' },
+                    ]}
+                  />
+                ) : (
+                  <div>
+                    <span
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${getIssueSeverityBadgeClasses(
+                        issue.severity
+                      )}`}
+                    >
+                      {issue.severity}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 
-            {/* Assigned To */}
+            {/* Inline Triage: Assigned To */}
             <div className="space-y-2 pt-3 border-t border-line">
               <p className="text-xs font-medium text-muted">Assigned To</p>
-              <UserChip user={issue.assignee} fallbackText="Unassigned" />
+              {canManageIssue ? (
+                <SoftSelect
+                  value={issue.assigneeId || ''}
+                  disabled={inlineUpdating === 'assignee'}
+                  searchable={assignableMembers.length > 6}
+                  searchPlaceholder="Search member..."
+                  onChange={(nextAssigneeId) => {
+                    const normalized = nextAssigneeId || null;
+                    if (normalized !== (issue.assigneeId || null)) {
+                      handleInlineUpdate('assignee', { assigneeId: normalized });
+                    }
+                  }}
+                  options={[
+                    { value: '', label: 'Unassigned' },
+                    ...assignableMembers.map((m) => ({
+                      value: m.id,
+                      label: m.name,
+                    })),
+                  ]}
+                />
+              ) : (
+                <UserChip user={issue.assignee} fallbackText="Unassigned" />
+              )}
             </div>
 
             {/* Raised By */}
@@ -960,7 +1825,6 @@ export const IssueDetailView: React.FC = () => {
           </div>
         </aside>
       </div>
-      )}
 
       {/* Edit Issue Modal (reuses existing RaiseIssueModal in edit mode) */}
       <RaiseIssueModal

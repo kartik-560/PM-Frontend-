@@ -324,10 +324,15 @@ export const IssuesView: React.FC<IssuesViewProps> = ({ onSelectProject }) => {
   };
 
   const toggleSelectAll = () => {
-    const visibleIds = filteredIssues.map((i) => i.id);
+    const visibleIds = paginatedIssues.map((i) => i.id);
     if (visibleIds.length === 0) return;
     const allSelected = visibleIds.every((id) => selectedIds.includes(id));
-    setSelectedIds(allSelected ? [] : visibleIds);
+    if (allSelected) {
+      const visibleSet = new Set(visibleIds);
+      setSelectedIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
   };
 
   // If server-side filtered, issues already match; ensure client fallback match if needed
@@ -336,7 +341,7 @@ export const IssuesView: React.FC<IssuesViewProps> = ({ onSelectProject }) => {
   const paginatedIssues = filteredIssues.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   return (
-    <div className="space-y-5 sm:space-y-6 pb-20 sm:pb-24 max-w-full overflow-hidden sm:overflow-visible">
+    <div className="space-y-3 pb-16 max-w-full overflow-hidden sm:overflow-visible">
       {/* Toast */}
       {toastMessage && (
         <div
@@ -360,37 +365,24 @@ export const IssuesView: React.FC<IssuesViewProps> = ({ onSelectProject }) => {
         </div>
       )}
 
-      {/* Header — title + action */}
-      <div className="flex items-start sm:items-center justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="font-display text-xl sm:text-2xl lg:text-3xl font-bold text-ink tracking-tight">
+      {/* Compact Top Header */}
+      <div className="flex items-center justify-between gap-3 py-1">
+        <div className="min-w-0 flex items-baseline gap-2.5 flex-wrap">
+          <h1 className="font-display text-lg sm:text-xl font-bold text-ink tracking-tight">
             Issues
           </h1>
-          <p className="text-xs lg:text-sm text-muted mt-0.5 break-words">
-            Events that have already occurred and require operational response.
+          <p className="text-xs text-muted truncate hidden sm:inline">
+            Operational defect &amp; response tracker
           </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {selectedIds.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setSelectedIds([])}
-              className="px-2.5 py-2 rounded-xl text-xs font-medium text-muted hover:text-ink hover:bg-surface-hover border border-line transition-colors cursor-pointer"
-            >
-              Clear ({selectedIds.length})
-            </button>
-          )}
           <button
             id="export-issues-excel-btn"
             type="button"
             onClick={handleExportExcel}
             disabled={isExporting || loading || filteredIssues.length === 0}
-            className={`shrink-0 px-3 py-2 sm:px-3.5 rounded-xl text-xs lg:text-sm font-semibold flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed border ${
-              selectedIds.length > 0
-                ? 'bg-accent-soft border-brand/50 text-brand hover:bg-surface-hover'
-                : 'bg-surface-subtle hover:bg-surface-hover border-line text-ink'
-            }`}
+            className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed border bg-surface-subtle hover:bg-surface-hover border-line text-ink"
             title={
               selectedIds.length > 0
                 ? `Export ${selectedIds.length} selected issue(s) to Excel (.xlsx)`
@@ -398,86 +390,219 @@ export const IssuesView: React.FC<IssuesViewProps> = ({ onSelectProject }) => {
             }
           >
             {isExporting ? (
-              <Loader2 className="w-4 h-4 animate-spin text-accent" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
             ) : (
-              <FileSpreadsheet className="w-4 h-4 text-accent" />
+              <FileSpreadsheet className="w-3.5 h-3.5 text-accent" />
             )}
             <span className="hidden sm:inline">
-              {isExporting
-                ? 'Exporting...'
-                : selectedIds.length > 0
-                  ? `Export Selected (${selectedIds.length})`
-                  : 'Export Excel'}
+              {isExporting ? 'Exporting...' : 'Export Excel'}
             </span>
-            <span className="sm:hidden">
-              {isExporting
-                ? '...'
-                : selectedIds.length > 0
-                  ? `Export (${selectedIds.length})`
-                  : 'Export'}
-            </span>
+            <span className="sm:hidden">{isExporting ? '...' : 'Export'}</span>
           </button>
 
           <button
             id="raise-issue-main-btn"
             onClick={() => setShowRaiseModal(true)}
-            className="crest-btn-primary shrink-0 px-3.5 py-2 sm:px-4 rounded-xl text-xs lg:text-sm font-semibold flex items-center gap-1.5 cursor-pointer"
+            className="crest-btn-primary shrink-0 px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5" />
             <span className="sm:hidden">Raise</span>
             <span className="hidden sm:inline">Raise Issue</span>
           </button>
         </div>
       </div>
 
-      {/* Decoupled Issue Summary KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-        <div className="crest-surface p-4 rounded-xl border-t-2 border-t-[#A8245B]">
-          <div className="text-[11px] font-semibold text-muted uppercase tracking-wider">Total Issues</div>
-          <div className="text-xl sm:text-2xl font-bold text-ink mt-1 tabular-nums">
-            {summaryLoading ? '...' : issueSummary?.total ?? 0}
-          </div>
-        </div>
-        <div className="crest-surface p-4 rounded-xl border-t-2 border-t-[#D49446]">
-          <div className="text-[11px] font-semibold text-[#D49446] uppercase tracking-wider flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#D49446]" /> Active / Open
-          </div>
-          <div className="text-xl sm:text-2xl font-bold text-ink mt-1 tabular-nums">
-            {summaryLoading ? '...' : issueSummary?.openCount ?? 0}
-          </div>
-        </div>
-        <div className="crest-surface p-4 rounded-xl border-t-2 border-t-rose-500/80">
-          <div className="text-[11px] font-semibold text-rose-300 uppercase tracking-wider flex items-center gap-1.5">
-            <AlertOctagon className="w-3.5 h-3.5 text-rose-400" /> Critical Severity
-          </div>
-          <div className="text-xl sm:text-2xl font-bold text-rose-300 mt-1 tabular-nums">
-            {summaryLoading ? '...' : issueSummary?.criticalCount ?? 0}
-          </div>
-        </div>
-        <div className="crest-surface p-4 rounded-xl border-t-2 border-t-emerald-500/80">
-          <div className="text-[11px] font-semibold text-emerald-300 uppercase tracking-wider flex items-center gap-1.5">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Resolved / Closed
-          </div>
-          <div className="text-xl sm:text-2xl font-bold text-emerald-300 mt-1 tabular-nums">
-            {summaryLoading ? '...' : issueSummary?.closedCount ?? 0}
-          </div>
-        </div>
+      {/* Slim Single-Row Clickable KPI Summary Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 bg-surface border border-line rounded-xl overflow-hidden divide-y sm:divide-y-0 sm:divide-x divide-line">
+        {[
+          {
+            id: 'total',
+            label: 'Total',
+            mobileLabel: 'Total',
+            value: summaryLoading ? '...' : issueSummary?.total ?? 0,
+            active: stateFilter === 'ALL' && severityFilter === 'ALL',
+            accentDot: 'bg-brand',
+            valueClass: 'text-ink',
+            onClick: () => {
+              setStateFilter('ALL');
+              setSeverityFilter('ALL');
+            },
+          },
+          {
+            id: 'open',
+            label: 'Active / Open',
+            mobileLabel: 'Open',
+            value: summaryLoading ? '...' : issueSummary?.openCount ?? 0,
+            active: stateFilter === 'OPEN' && severityFilter === 'ALL',
+            accentDot: 'bg-amber-500',
+            valueClass: 'text-ink',
+            onClick: () => {
+              setStateFilter('OPEN');
+              setSeverityFilter('ALL');
+            },
+          },
+          {
+            id: 'critical',
+            label: 'Critical',
+            mobileLabel: 'Critical',
+            value: summaryLoading ? '...' : issueSummary?.criticalCount ?? 0,
+            active: severityFilter === 'Critical',
+            accentDot: 'bg-red-600',
+            valueClass: 'text-red-600 [[data-theme="dark"]_&]:text-red-400',
+            onClick: () => {
+              setSeverityFilter((prev) => (prev === 'Critical' ? 'ALL' : 'Critical'));
+              setStateFilter('OPEN');
+            },
+          },
+          {
+            id: 'closed',
+            label: 'Resolved / Closed',
+            mobileLabel: 'Closed',
+            value: summaryLoading ? '...' : issueSummary?.closedCount ?? 0,
+            active: stateFilter === 'CLOSED' && severityFilter === 'ALL',
+            accentDot: 'bg-emerald-600',
+            valueClass: 'text-emerald-700 [[data-theme="dark"]_&]:text-emerald-400',
+            onClick: () => {
+              setStateFilter('CLOSED');
+              setSeverityFilter('ALL');
+            },
+          },
+        ].map((kpi) => (
+          <button
+            key={kpi.id}
+            type="button"
+            onClick={kpi.onClick}
+            className={`px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+              kpi.active
+                ? 'bg-accent-soft/45 ring-1 ring-inset ring-brand/40'
+                : 'hover:bg-surface-hover/60'
+            }`}
+          >
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-muted uppercase tracking-wider truncate">
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${kpi.accentDot}`} />
+              <span className="sm:hidden truncate">{kpi.mobileLabel}</span>
+              <span className="hidden sm:inline truncate">{kpi.label}</span>
+            </span>
+            <span className={`text-sm font-bold tabular-nums shrink-0 ${kpi.valueClass}`}>
+              {kpi.value}
+            </span>
+          </button>
+        ))}
       </div>
 
-      {/* Filters & Controls */}
-      <div className="space-y-2.5 sm:space-y-3">
-        {/* Row 1: Search input + FILTERS button on mobile */}
-        <div className="flex flex-row items-center gap-2 sm:gap-3">
-          <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-muted absolute left-3 sm:left-3.5 top-1/2 -translate-y-1/2" />
+      {/* Unified Single-Row Filter Toolbar */}
+      <div className="space-y-2">
+        <div className="flex flex-row items-center gap-2 flex-wrap lg:flex-nowrap">
+          <div className="relative flex-1 min-w-[140px]">
+            <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               id="issues-search-input"
               type="text"
-              placeholder="Search issues, summaries..."
+              placeholder="Search issues, IDs..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 sm:pl-10 pr-3 sm:pr-4 py-2 sm:py-2.5 rounded-xl bg-surface border border-line text-xs sm:text-sm text-ink placeholder:text-muted focus:outline-none focus:border-brand min-h-[36px] sm:min-h-[44px]"
+              className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-surface border border-line text-xs text-ink placeholder:text-muted focus:outline-none focus:border-brand h-[36px]"
             />
+          </div>
+
+          {/* Desktop Unified Controls */}
+          <div className="hidden sm:flex items-center gap-2 flex-wrap lg:flex-nowrap shrink-0">
+            <SoftSelect
+              value={stateFilter}
+              onChange={(val) => setStateFilter(val as any)}
+              className="w-36 [&>button]:h-[36px] [&>button]:py-1.5"
+              aria-label="Filter by status"
+              options={[
+                { value: 'OPEN', label: 'Active / Open' },
+                { value: 'PENDING_VERIFICATION', label: 'Awaiting Verification' },
+                { value: 'CLOSED', label: 'Closed' },
+                { value: 'ALL', label: 'All Status' },
+              ]}
+            />
+
+            <SoftSelect
+              value={severityFilter}
+              onChange={(val) => setSeverityFilter(val)}
+              className="w-32 [&>button]:h-[36px] [&>button]:py-1.5"
+              aria-label="Filter by severity"
+              options={[
+                { value: 'ALL', label: 'All Severity' },
+                { value: 'Critical', label: 'Critical' },
+                { value: 'Major', label: 'Major' },
+                { value: 'Minor', label: 'Minor' },
+              ]}
+            />
+
+            <SoftSelect
+              value={selectedProjectId}
+              onChange={(val) => {
+                setSelectedProjectId(val);
+                setSelectedSubProjectId('ALL');
+              }}
+              className="w-36 [&>button]:h-[36px] [&>button]:py-1.5"
+              aria-label="Filter by project"
+              options={[
+                { value: 'ALL', label: 'All Projects' },
+                ...projects.map((p) => ({ value: p.id, label: p.name })),
+              ]}
+            />
+
+            {selectedProjectId !== 'ALL' && projectSubProjects.length > 0 && (
+              <SoftSelect
+                value={selectedSubProjectId}
+                onChange={(val) => setSelectedSubProjectId(val)}
+                className="w-36 [&>button]:h-[36px] [&>button]:py-1.5"
+                aria-label="Filter by sub-project"
+                options={[
+                  { value: 'ALL', label: 'All Sub-Projects' },
+                  { value: 'MAIN', label: 'Main Only' },
+                  ...projectSubProjects.map((sp) => ({
+                    value: sp.id,
+                    label: sp.name,
+                  })),
+                ]}
+              />
+            )}
+
+            <SoftSelect
+              value={datePreset}
+              onChange={(val) => {
+                setDatePreset(val as 'ALL' | 'TODAY' | '7D' | '30D' | 'CUSTOM');
+                if (val !== 'CUSTOM') setCustomDate('');
+              }}
+              className="w-32 [&>button]:h-[36px] [&>button]:py-1.5"
+              aria-label="Filter by date"
+              options={[
+                { value: 'ALL', label: 'All Dates' },
+                { value: 'TODAY', label: 'Today' },
+                { value: '7D', label: 'Last 7d' },
+                { value: '30D', label: 'Last 30d' },
+                { value: 'CUSTOM', label: 'Pick Date' },
+              ]}
+            />
+
+            {datePreset === 'CUSTOM' && (
+              <input
+                type="date"
+                aria-label="Filter by custom date"
+                value={customDate}
+                onChange={(e) => setCustomDate(e.target.value)}
+                className="px-2.5 py-1 rounded-xl bg-surface border border-brand/50 text-xs text-ink h-[36px] focus:outline-hidden cursor-pointer"
+              />
+            )}
+
+            <button
+              type="button"
+              onClick={() => setAssignedToMe((prev) => !prev)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors h-[36px] cursor-pointer flex items-center gap-1.5 shrink-0 border whitespace-nowrap ${
+                assignedToMe
+                  ? 'bg-brand text-[var(--theme-on-brand)] border-brand shadow-2xs'
+                  : 'bg-surface hover:bg-surface-hover border-line text-ink'
+              }`}
+            >
+              <UserCheck className="w-3.5 h-3.5" />
+              Assigned to Me
+            </button>
           </div>
 
           {/* FILTERS button — mobile only */}
@@ -485,16 +610,16 @@ export const IssuesView: React.FC<IssuesViewProps> = ({ onSelectProject }) => {
             type="button"
             id="issues-mobile-filters-btn"
             onClick={() => setShowMobileFilters((prev) => !prev)}
-            className={`sm:hidden shrink-0 px-3.5 py-2 rounded-full border text-xs font-bold transition-all min-h-[36px] cursor-pointer flex items-center gap-1.5 shadow-2xs ${
+            className={`sm:hidden shrink-0 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all h-[36px] cursor-pointer flex items-center gap-1.5 ${
               showMobileFilters || activeMobileFilterCount > 0
-                ? 'bg-accent text-white border-accent'
+                ? 'bg-brand text-[var(--theme-on-brand)] border-brand'
                 : 'bg-surface text-ink border-line-strong hover:bg-surface-subtle'
             }`}
           >
             <Filter className="w-3.5 h-3.5" />
-            <span>FILTERS</span>
+            <span>Filters</span>
             {activeMobileFilterCount > 0 && (
-              <span className="w-4 h-4 rounded-full bg-white text-accent text-[10px] font-bold flex items-center justify-center -mr-0.5">
+              <span className="w-4 h-4 rounded-full bg-white text-brand text-[10px] font-bold flex items-center justify-center">
                 {activeMobileFilterCount}
               </span>
             )}
@@ -503,9 +628,9 @@ export const IssuesView: React.FC<IssuesViewProps> = ({ onSelectProject }) => {
 
         {/* Compact Mobile Filter Panel */}
         {showMobileFilters && (
-          <div className="sm:hidden p-3.5 rounded-2xl bg-surface border border-line-strong shadow-xs space-y-3 animate-in fade-in duration-150">
-            <div className="flex items-center justify-between pb-2 border-b border-line">
-              <span className="text-xs font-bold text-ink uppercase tracking-wider flex items-center gap-1.5">
+          <div className="sm:hidden p-3 rounded-xl bg-surface border border-line-strong shadow-xs space-y-2.5 animate-in fade-in duration-150">
+            <div className="flex items-center justify-between pb-1.5 border-b border-line">
+              <span className="text-[11px] font-bold text-ink uppercase tracking-wider flex items-center gap-1.5">
                 <Filter className="w-3.5 h-3.5 text-accent" />
                 Filter Issues
               </span>
@@ -528,264 +653,106 @@ export const IssuesView: React.FC<IssuesViewProps> = ({ onSelectProject }) => {
               )}
             </div>
 
-            <div className="space-y-2.5">
-              {/* Status Filter */}
-              <div>
-                <label className="block text-[10px] font-bold text-muted uppercase tracking-wider mb-1">
-                  Status
-                </label>
-                <SoftSelect
-                  value={stateFilter}
-                  onChange={(val) => setStateFilter(val as any)}
-                  className="w-full"
-                  aria-label="Filter by issue status"
-                  options={[
-                    { value: 'OPEN', label: 'Active Issues' },
-                    { value: 'PENDING_VERIFICATION', label: 'Pending Verification' },
-                    { value: 'CLOSED', label: 'Closed Issues' },
-                    { value: 'ALL', label: 'All Status' },
-                  ]}
-                />
-              </div>
+            <div className="grid grid-cols-2 gap-2">
+              <SoftSelect
+                value={stateFilter}
+                onChange={(val) => setStateFilter(val as any)}
+                className="w-full"
+                aria-label="Filter by issue status"
+                options={[
+                  { value: 'OPEN', label: 'Active Issues' },
+                  { value: 'PENDING_VERIFICATION', label: 'Pending Verification' },
+                  { value: 'CLOSED', label: 'Closed Issues' },
+                  { value: 'ALL', label: 'All Status' },
+                ]}
+              />
 
-              {/* Severity Filter */}
-              <div>
-                <label className="block text-[10px] font-bold text-muted uppercase tracking-wider mb-1">
-                  Severity
-                </label>
-                <SoftSelect
-                  value={severityFilter}
-                  onChange={(val) => setSeverityFilter(val)}
-                  className="w-full"
-                  aria-label="Filter by issue severity"
-                  options={[
-                    { value: 'ALL', label: 'All Severity Levels' },
-                    { value: 'Critical', label: 'Critical' },
-                    { value: 'Major', label: 'Major' },
-                    { value: 'Minor', label: 'Minor' },
-                  ]}
-                />
-              </div>
+              <SoftSelect
+                value={severityFilter}
+                onChange={(val) => setSeverityFilter(val)}
+                className="w-full"
+                aria-label="Filter by issue severity"
+                options={[
+                  { value: 'ALL', label: 'All Severity' },
+                  { value: 'Critical', label: 'Critical' },
+                  { value: 'Major', label: 'Major' },
+                  { value: 'Minor', label: 'Minor' },
+                ]}
+              />
 
-              {/* Project Filter */}
-              <div>
-                <label className="block text-[10px] font-bold text-muted uppercase tracking-wider mb-1">
-                  Project
-                </label>
-                <SoftSelect
-                  value={selectedProjectId}
-                  onChange={(val) => {
-                    setSelectedProjectId(val);
-                    setSelectedSubProjectId('ALL');
-                  }}
-                  className="w-full"
-                  aria-label="Filter by project"
-                  options={[
-                    { value: 'ALL', label: 'All Projects' },
-                    ...projects.map((p) => ({ value: p.id, label: p.name })),
-                  ]}
-                />
-              </div>
+              <SoftSelect
+                value={selectedProjectId}
+                onChange={(val) => {
+                  setSelectedProjectId(val);
+                  setSelectedSubProjectId('ALL');
+                }}
+                className="w-full"
+                aria-label="Filter by project"
+                options={[
+                  { value: 'ALL', label: 'All Projects' },
+                  ...projects.map((p) => ({ value: p.id, label: p.name })),
+                ]}
+              />
 
-              {selectedProjectId !== 'ALL' && projectSubProjects.length > 0 && (
-                <div>
-                  <label className="block text-[10px] font-bold text-muted uppercase tracking-wider mb-1">
-                    Sub-Project
-                  </label>
-                  <SoftSelect
-                    value={selectedSubProjectId}
-                    onChange={(val) => setSelectedSubProjectId(val)}
-                    className="w-full"
-                    aria-label="Filter by sub-project"
-                    options={[
-                      { value: 'ALL', label: 'All (Main + Sub-Projects)' },
-                      { value: 'MAIN', label: 'Main Project Only' },
-                      ...projectSubProjects.map((sp) => ({
-                        value: sp.id,
-                        label: `${sp.name} (${sp.type})`,
-                      })),
-                    ]}
-                  />
-                </div>
-              )}
-
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setAssignedToMe((prev) => !prev)}
-                  className={`w-full px-3.5 py-2 rounded-full text-xs font-semibold transition-colors min-h-[44px] cursor-pointer flex items-center justify-center gap-1.5 border ${
-                    assignedToMe
-                      ? 'bg-brand text-[var(--theme-on-brand)] border-brand shadow-2xs'
-                      : 'bg-surface-subtle hover:bg-surface-hover border-line text-ink'
-                  }`}
-                >
-                  <UserCheck className="w-3.5 h-3.5" />
-                  Assigned to Me
-                </button>
-              </div>
+              <SoftSelect
+                value={datePreset}
+                onChange={(val) => {
+                  setDatePreset(val as 'ALL' | 'TODAY' | '7D' | '30D' | 'CUSTOM');
+                  if (val !== 'CUSTOM') setCustomDate('');
+                }}
+                className="w-full"
+                aria-label="Filter by date"
+                options={[
+                  { value: 'ALL', label: 'All Dates' },
+                  { value: 'TODAY', label: 'Today' },
+                  { value: '7D', label: 'Last 7d' },
+                  { value: '30D', label: 'Last 30d' },
+                  { value: 'CUSTOM', label: 'Pick Date' },
+                ]}
+              />
             </div>
+
+            {selectedProjectId !== 'ALL' && projectSubProjects.length > 0 && (
+              <SoftSelect
+                value={selectedSubProjectId}
+                onChange={(val) => setSelectedSubProjectId(val)}
+                className="w-full"
+                aria-label="Filter by sub-project"
+                options={[
+                  { value: 'ALL', label: 'All (Main + Sub-Projects)' },
+                  { value: 'MAIN', label: 'Main Project Only' },
+                  ...projectSubProjects.map((sp) => ({
+                    value: sp.id,
+                    label: `${sp.name} (${sp.type})`,
+                  })),
+                ]}
+              />
+            )}
+
+            {datePreset === 'CUSTOM' && (
+              <input
+                type="date"
+                aria-label="Filter by custom date"
+                value={customDate}
+                onChange={(e) => setCustomDate(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-surface-subtle border border-line text-xs text-ink"
+              />
+            )}
+
+            <button
+              type="button"
+              onClick={() => setAssignedToMe((prev) => !prev)}
+              className={`w-full px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 border ${
+                assignedToMe
+                  ? 'bg-brand text-[var(--theme-on-brand)] border-brand'
+                  : 'bg-surface-subtle hover:bg-surface-hover border-line text-ink'
+              }`}
+            >
+              <UserCheck className="w-3.5 h-3.5" />
+              Assigned to Me
+            </button>
           </div>
         )}
-
-        {/* Desktop: pill chips */}
-        <div className="hidden sm:flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-          {/* State */}
-          <div className="flex items-center gap-1 bg-surface-subtle p-1 rounded-full border border-line shrink-0">
-            <button
-              onClick={() => setStateFilter('OPEN')}
-              className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-colors min-h-[44px] cursor-pointer flex items-center justify-center ${
-                stateFilter === 'OPEN' ? 'bg-accent text-white shadow-2xs' : 'text-muted'
-              }`}
-            >
-              Active
-            </button>
-            <button
-              onClick={() => setStateFilter('PENDING_VERIFICATION')}
-              className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-colors min-h-[44px] cursor-pointer flex items-center justify-center whitespace-nowrap ${
-                stateFilter === 'PENDING_VERIFICATION' ? 'bg-accent text-white shadow-2xs' : 'text-muted'
-              }`}
-            >
-              Pending Verification
-            </button>
-            <button
-              onClick={() => setStateFilter('CLOSED')}
-              className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-colors min-h-[44px] cursor-pointer flex items-center justify-center ${
-                stateFilter === 'CLOSED' ? 'bg-accent text-white shadow-2xs' : 'text-muted'
-              }`}
-            >
-              Closed
-            </button>
-            <button
-              onClick={() => setStateFilter('ALL')}
-              className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-colors min-h-[44px] cursor-pointer flex items-center justify-center ${
-                stateFilter === 'ALL' ? 'bg-accent text-white shadow-2xs' : 'text-muted'
-              }`}
-            >
-              All
-            </button>
-          </div>
-
-          {/* Severity */}
-          <div className="flex items-center gap-1 bg-surface-subtle p-1 rounded-full border border-line shrink-0">
-            {['ALL', 'Critical', 'Major', 'Minor'].map((sev) => (
-              <button
-                key={sev}
-                onClick={() => setSeverityFilter(sev)}
-                className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-colors min-h-[44px] cursor-pointer flex items-center justify-center ${
-                  severityFilter === sev ? 'bg-accent text-white shadow-2xs' : 'text-muted'
-                }`}
-              >
-                {sev}
-              </button>
-            ))}
-          </div>
-
-          <div className="h-6 w-px bg-line shrink-0" />
-
-          <button
-            type="button"
-            onClick={() => setAssignedToMe((prev) => !prev)}
-            className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-colors min-h-[44px] cursor-pointer flex items-center justify-center gap-1.5 shrink-0 border ${
-              assignedToMe
-                ? 'bg-brand text-[var(--theme-on-brand)] border-brand shadow-2xs'
-                : 'bg-surface-subtle hover:bg-surface-hover border-line text-ink'
-            }`}
-          >
-            <UserCheck className="w-3.5 h-3.5" />
-            Assigned to Me
-          </button>
-
-          {/* Project dropdown */}
-          <SoftSelect
-            value={selectedProjectId}
-            onChange={(val) => {
-              setSelectedProjectId(val);
-              setSelectedSubProjectId('ALL');
-            }}
-            aria-label="Filter by project"
-            options={[
-              { value: 'ALL', label: 'All Projects' },
-              ...projects.map((p) => ({ value: p.id, label: p.name })),
-            ]}
-          />
-
-          {/* Sub-Project dropdown when a project is selected */}
-          {selectedProjectId !== 'ALL' && projectSubProjects.length > 0 && (
-            <SoftSelect
-              value={selectedSubProjectId}
-              onChange={(val) => setSelectedSubProjectId(val)}
-              aria-label="Filter by sub-project"
-              options={[
-                { value: 'ALL', label: 'All (Main + Sub-Projects)' },
-                { value: 'MAIN', label: 'Main Project Only' },
-                ...projectSubProjects.map((sp) => ({
-                  value: sp.id,
-                  label: `${sp.name} (${sp.type})`,
-                })),
-              ]}
-            />
-          )}
-
-          {/* Page size dropdown */}
-          <SoftSelect
-            value={String(pageSize)}
-            onChange={(val) => {
-              setPageSize(Number(val));
-              setCurrentPage(1);
-            }}
-            aria-label="Issues per page"
-            className="ml-auto"
-            options={[
-              { value: '10', label: '10 / page' },
-              { value: '20', label: '20 / page' },
-              { value: '50', label: '50 / page' },
-            ]}
-          />
-        </div>
-
-        {/* Date Filter Bar */}
-        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-line/60">
-          <div className="flex items-center gap-1 bg-surface-subtle p-1 rounded-full border border-line overflow-x-auto no-scrollbar">
-            {[
-              { id: 'ALL', label: 'All Dates' },
-              { id: 'TODAY', label: 'Today' },
-              { id: '7D', label: 'Last 7d' },
-              { id: '30D', label: 'Last 30d' },
-            ].map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => {
-                  setDatePreset(preset.id as 'ALL' | 'TODAY' | '7D' | '30D');
-                  setCustomDate('');
-                }}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
-                  datePreset === preset.id
-                    ? 'bg-brand text-white shadow-2xs'
-                    : 'text-muted hover:text-ink'
-                }`}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-
-          <input
-            type="date"
-            aria-label="Filter by custom date"
-            value={customDate}
-            onChange={(e) => {
-              const val = e.target.value;
-              setCustomDate(val);
-              setDatePreset(val ? 'CUSTOM' : 'ALL');
-            }}
-            className={`px-3 py-1.5 rounded-xl bg-surface-subtle border text-xs text-ink focus:outline-hidden transition-colors cursor-pointer ${
-              datePreset === 'CUSTOM' && customDate
-                ? 'border-brand ring-2 ring-brand/25'
-                : 'border-line hover:border-line-strong'
-            }`}
-          />
-        </div>
       </div>
 
       {/* Loading state */}
@@ -826,40 +793,47 @@ export const IssuesView: React.FC<IssuesViewProps> = ({ onSelectProject }) => {
         </div>
       )}
 
-      {/* Issues List: Dense Table (md+) & Stacked Cards (< md) */}
+      {/* Issues List: High-Density Table */}
       {!loading && !error && filteredIssues.length > 0 && (
         <>
-          <div className="flex items-center justify-between px-1 mb-2">
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer">
-              <input
-                type="checkbox"
-                checked={
-                  filteredIssues.length > 0 &&
-                  filteredIssues.every((i) => selectedIds.includes(i.id))
-                }
-                onChange={toggleSelectAll}
-                className="h-4 w-4 rounded border-line-strong accent-[#A8245B] cursor-pointer"
-              />
-              <span>Select All ({filteredIssues.length})</span>
-            </label>
-            {selectedIds.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setSelectedIds([])}
-                className="text-xs font-semibold text-brand cursor-pointer"
-              >
-                Clear ({selectedIds.length})
-              </button>
-            )}
-          </div>
+          {selectedIds.length > 0 && (
+            <div className="px-3.5 py-2 rounded-xl bg-accent-soft/40 border border-brand/35 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-ink">
+                {selectedIds.length} issue{selectedIds.length === 1 ? '' : 's'} selected
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleExportExcel}
+                  disabled={isExporting}
+                  className="px-2.5 py-1 rounded-lg bg-surface border border-line hover:bg-surface-hover font-semibold text-ink inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-accent" />
+                  Export Selected
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds([])}
+                  className="px-2.5 py-1 rounded-lg text-muted hover:text-ink hover:bg-surface-hover font-semibold cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+          )}
 
           <IssueTableList
             issues={paginatedIssues}
-            showProjectColumn={true}
+            showProjectColumn={selectedProjectId === 'ALL'}
             onProjectClick={(pid) => onSelectProject(pid, 'issues')}
             selectable={true}
             selectedIds={selectedIds}
             onToggleSelect={toggleSelectIssue}
+            onToggleSelectAll={toggleSelectAll}
+            allSelected={
+              paginatedIssues.length > 0 &&
+              paginatedIssues.every((i) => selectedIds.includes(i.id))
+            }
             canManageIssue={(issue) =>
               isCEO ||
               (isProjectOwner &&

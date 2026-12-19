@@ -26,6 +26,12 @@ interface IssueEvidenceViewerProps {
 const isImageAttachment = (att: IssueAttachment): boolean =>
   att.fileType === 'IMAGE' || att.mimeType.startsWith('image/');
 
+const isVideoAttachment = (att: IssueAttachment): boolean =>
+  att.fileType === 'VIDEO' || att.mimeType.startsWith('video/');
+
+const isMediaAttachment = (att: IssueAttachment): boolean =>
+  isImageAttachment(att) || isVideoAttachment(att);
+
 export const IssueEvidenceViewer: React.FC<IssueEvidenceViewerProps> = ({
   issueId,
   attachment,
@@ -33,10 +39,10 @@ export const IssueEvidenceViewer: React.FC<IssueEvidenceViewerProps> = ({
   onClose,
   onDeleteAttachment,
 }) => {
-  const imageAttachments = useMemo(() => {
+  const mediaAttachments = useMemo(() => {
     if (!attachment) return [];
     const list = (attachments && attachments.length > 0 ? attachments : [attachment]).filter(
-      isImageAttachment
+      isMediaAttachment
     );
     return list;
   }, [attachment, attachments]);
@@ -45,27 +51,27 @@ export const IssueEvidenceViewer: React.FC<IssueEvidenceViewerProps> = ({
 
   useEffect(() => {
     if (!attachment) return;
-    const idx = imageAttachments.findIndex((a) => a.id === attachment.id);
+    const idx = mediaAttachments.findIndex((a) => a.id === attachment.id);
     setActiveIndex(idx >= 0 ? idx : 0);
-  }, [attachment, imageAttachments]);
+  }, [attachment, mediaAttachments]);
 
-  const isViewingImage = Boolean(attachment && isImageAttachment(attachment));
+  const isViewingMedia = Boolean(attachment && isMediaAttachment(attachment));
   const activeAttachment =
-    isViewingImage && imageAttachments.length > 0
-      ? imageAttachments[Math.min(activeIndex, imageAttachments.length - 1)] || attachment
+    isViewingMedia && mediaAttachments.length > 0
+      ? mediaAttachments[Math.min(activeIndex, mediaAttachments.length - 1)] || attachment
       : attachment;
 
-  const hasMultipleImages = isViewingImage && imageAttachments.length > 1;
+  const hasMultipleMedia = isViewingMedia && mediaAttachments.length > 1;
 
   const handlePrev = useCallback(() => {
-    if (imageAttachments.length <= 1) return;
-    setActiveIndex((prev) => (prev - 1 + imageAttachments.length) % imageAttachments.length);
-  }, [imageAttachments.length]);
+    if (mediaAttachments.length <= 1) return;
+    setActiveIndex((prev) => (prev - 1 + mediaAttachments.length) % mediaAttachments.length);
+  }, [mediaAttachments.length]);
 
   const handleNext = useCallback(() => {
-    if (imageAttachments.length <= 1) return;
-    setActiveIndex((prev) => (prev + 1) % imageAttachments.length);
-  }, [imageAttachments.length]);
+    if (mediaAttachments.length <= 1) return;
+    setActiveIndex((prev) => (prev + 1) % mediaAttachments.length);
+  }, [mediaAttachments.length]);
 
   useEffect(() => {
     if (!attachment) return;
@@ -75,10 +81,10 @@ export const IssueEvidenceViewer: React.FC<IssueEvidenceViewerProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
-      } else if (e.key === 'ArrowLeft' && hasMultipleImages) {
+      } else if (e.key === 'ArrowLeft' && hasMultipleMedia) {
         e.preventDefault();
         handlePrev();
-      } else if (e.key === 'ArrowRight' && hasMultipleImages) {
+      } else if (e.key === 'ArrowRight' && hasMultipleMedia) {
         e.preventDefault();
         handleNext();
       }
@@ -89,11 +95,12 @@ export const IssueEvidenceViewer: React.FC<IssueEvidenceViewerProps> = ({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [attachment, hasMultipleImages, handlePrev, handleNext, onClose]);
+  }, [attachment, hasMultipleMedia, handlePrev, handleNext, onClose]);
 
   if (!activeAttachment) return null;
 
-  const isImage = isImageAttachment(activeAttachment);
+  const isVideo = isVideoAttachment(activeAttachment);
+  const isImage = !isVideo && isImageAttachment(activeAttachment);
   const isPdf =
     activeAttachment.mimeType === 'application/pdf' ||
     activeAttachment.fileName.toLowerCase().endsWith('.pdf');
@@ -135,9 +142,9 @@ export const IssueEvidenceViewer: React.FC<IssueEvidenceViewerProps> = ({
                 <h4 className="font-semibold text-sm text-ink truncate">
                   {activeAttachment.fileName}
                 </h4>
-                {hasMultipleImages && (
+                {hasMultipleMedia && (
                   <span className="shrink-0 px-2 py-0.5 rounded-full bg-surface border border-line text-[11px] font-semibold text-ink tabular-nums">
-                    {activeIndex + 1} / {imageAttachments.length}
+                    {activeIndex + 1} / {mediaAttachments.length}
                   </span>
                 )}
               </div>
@@ -175,9 +182,9 @@ export const IssueEvidenceViewer: React.FC<IssueEvidenceViewerProps> = ({
                       `Are you sure you want to permanently delete "${activeAttachment.fileName}"?\n\nThis will also permanently remove the file from Cloudinary storage.`
                     )
                   ) {
-                    const remainingCount = imageAttachments.length - 1;
+                    const remainingCount = mediaAttachments.length - 1;
                     await onDeleteAttachment(issueId, activeAttachment.id);
-                    if (isImage && remainingCount > 0) {
+                    if ((isImage || isVideo) && remainingCount > 0) {
                       setActiveIndex((prev) => Math.min(prev, remainingCount - 1));
                     } else {
                       onClose();
@@ -203,20 +210,30 @@ export const IssueEvidenceViewer: React.FC<IssueEvidenceViewerProps> = ({
         </div>
 
         {/* Content Viewer */}
-        {isImage ? (
+        {isImage || isVideo ? (
           <div className="relative flex-1 min-h-0 flex items-center justify-center p-4 bg-[#0E0B11] overflow-hidden">
-            <img
-              src={fileUrl}
-              alt={activeAttachment.fileName}
-              className="max-h-[75vh] max-w-full object-contain rounded-xl shadow-md border border-line select-none"
-            />
+            {isVideo ? (
+              <video
+                key={activeAttachment.id}
+                src={fileUrl}
+                controls
+                autoPlay
+                className="max-h-[75vh] max-w-full rounded-xl shadow-md border border-line bg-black"
+              />
+            ) : (
+              <img
+                src={fileUrl}
+                alt={activeAttachment.fileName}
+                className="max-h-[75vh] max-w-full object-contain rounded-xl shadow-md border border-line select-none"
+              />
+            )}
 
-            {hasMultipleImages && (
+            {hasMultipleMedia && (
               <>
                 <button
                   type="button"
                   onClick={handlePrev}
-                  aria-label="Previous image"
+                  aria-label="Previous media"
                   className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/65 hover:bg-black/85 text-white border border-white/20 flex items-center justify-center shadow-lg cursor-pointer transition-all"
                 >
                   <ChevronLeft className="w-5 h-5" />
@@ -224,7 +241,7 @@ export const IssueEvidenceViewer: React.FC<IssueEvidenceViewerProps> = ({
                 <button
                   type="button"
                   onClick={handleNext}
-                  aria-label="Next image"
+                  aria-label="Next media"
                   className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/65 hover:bg-black/85 text-white border border-white/20 flex items-center justify-center shadow-lg cursor-pointer transition-all"
                 >
                   <ChevronRight className="w-5 h-5" />
