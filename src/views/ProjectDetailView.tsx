@@ -17,6 +17,7 @@ import { ProjectBaselinesTab } from '../components/ProjectBaselinesTab.tsx';
 import { ProjectDocumentsTab } from '../components/ProjectDocumentsTab.tsx';
 import { ProjectChangeLogTab } from '../components/ProjectChangeLogTab.tsx';
 import { ProjectLogoBadge } from '../components/ProjectLogoBadge.tsx';
+import { ProjectFormDrawer } from '../components/ProjectFormDrawer.tsx';
 import { SoftSelect } from '../components/SoftSelect.tsx';
 import { uploadProjectLogo } from '../utils/projectLogo.ts';
 import { formatCurrency } from '../lib/currency.ts';
@@ -112,6 +113,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [logoSaving, setLogoSaving] = useState(false);
   const [logoActionError, setLogoActionError] = useState<string | null>(null);
+  const [showEditProjectDrawer, setShowEditProjectDrawer] = useState(false);
   const detailLogoInputRef = useRef<HTMLInputElement | null>(null);
 
   // Sub-Projects Management State
@@ -2430,21 +2432,42 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             </div>
 
             {canManage && (
-              <div className="relative" data-header-actions-menu>
+              <div className="flex items-center gap-2">
                 <button
-                  id="project-header-actions-button"
                   type="button"
-                  onClick={() => setShowHeaderActionsMenu((prev) => !prev)}
-                  className="p-2 rounded-xl bg-surface-subtle hover:bg-surface-hover border border-line text-muted hover:text-ink transition-colors cursor-pointer"
-                  title="Project actions"
-                  aria-label="Project actions"
+                  onClick={() => setShowEditProjectDrawer(true)}
+                  className="px-3 py-2 rounded-xl bg-surface-subtle hover:bg-surface-hover border border-line text-xs font-semibold text-ink inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  title="Edit project details"
                 >
-                  <MoreHorizontal className="w-4 h-4" />
+                  <Edit2 className="w-3.5 h-3.5 text-muted" />
+                  <span className="hidden sm:inline">Edit Project</span>
                 </button>
-                {showHeaderActionsMenu && (
-                  <div className="absolute right-0 top-full mt-1.5 w-48 rounded-xl bg-surface border border-line shadow-xl py-1.5 z-50">
-                    <button
-                      id="status-override-button"
+                <div className="relative" data-header-actions-menu>
+                  <button
+                    id="project-header-actions-button"
+                    type="button"
+                    onClick={() => setShowHeaderActionsMenu((prev) => !prev)}
+                    className="p-2 rounded-xl bg-surface-subtle hover:bg-surface-hover border border-line text-muted hover:text-ink transition-colors cursor-pointer"
+                    title="Project actions"
+                    aria-label="Project actions"
+                  >
+                    <MoreHorizontal className="w-4 h-4" />
+                  </button>
+                  {showHeaderActionsMenu && (
+                    <div className="absolute right-0 top-full mt-1.5 w-48 rounded-xl bg-surface border border-line shadow-xl py-1.5 z-50">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowHeaderActionsMenu(false);
+                          setShowEditProjectDrawer(true);
+                        }}
+                        className="w-full text-left px-3 py-2 text-xs font-medium text-ink hover:bg-surface-hover flex items-center gap-2 cursor-pointer"
+                      >
+                        <Edit2 className="w-3.5 h-3.5 text-muted" />
+                        <span>Edit Project Details</span>
+                      </button>
+                      <button
+                        id="status-override-button"
                       type="button"
                       onClick={() => {
                         setShowHeaderActionsMenu(false);
@@ -2483,6 +2506,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                     )}
                   </div>
                 )}
+                </div>
               </div>
             )}
           </div>
@@ -6749,6 +6773,17 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           }}
         />
       )}
+
+      {/* Edit Project Details Drawer (reuses Add Project form) */}
+      <ProjectFormDrawer
+        isOpen={showEditProjectDrawer}
+        editingProject={project}
+        onClose={() => setShowEditProjectDrawer(false)}
+        onSuccess={() => {
+          showToast('success', 'Project details updated.');
+          fetchProject(false, { charter: true });
+        }}
+      />
     </div>
   );
 };
