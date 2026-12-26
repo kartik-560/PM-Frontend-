@@ -1,6 +1,7 @@
 import { Task } from '../types.ts';
 
 export type TaskDateFilterPreset = 'TODAY' | 'WEEK' | 'QUARTER' | 'DAILY_ONLY' | 'OVERDUE' | 'ALL';
+export type TaskDateFilterField = 'dueDate' | 'createdAt';
 
 /**
  * Formats a Date or date string into a local calendar day string (`YYYY-MM-DD`).
@@ -17,6 +18,8 @@ export function toLocalDayString(input?: string | Date | null): string | null {
   const day = String(dt.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
+
+export const toLocalDateKey = toLocalDayString;
 
 export function getLocalTodayString(): string {
   return toLocalDayString(new Date())!;
@@ -37,7 +40,8 @@ export function normalizeTaskFrequencyLabel(freq?: string | null): 'ONCE' | 'DAI
 export function matchesTaskDateFilter(
   task: Task,
   preset: TaskDateFilterPreset,
-  customDate?: string
+  customDate?: string,
+  dateField: TaskDateFilterField = 'dueDate'
 ): boolean {
   if (preset === 'ALL' && !customDate) {
     return true;
@@ -58,59 +62,44 @@ export function matchesTaskDateFilter(
     return !isCompleted && Boolean(endDay && endDay < today);
   }
 
-  // Single-Day View (Today or custom selected date D)
+  // Single-Day View (Today or Pick Date): Today uses exact same logic as Pick Date = today
   if (customDate || preset === 'TODAY') {
-    const D = customDate || today;
-    const isViewingToday = !customDate && preset === 'TODAY';
+    const targetKey = customDate || today;
+
+    if (dateField === 'createdAt') {
+      return createdDay === targetKey;
+    }
 
     if (freq === 'DAILY') {
-      return (!startDay || D >= startDay) && (!endDay || D <= endDay);
+      return (
+        !isCompleted &&
+        (!startDay || startDay <= targetKey) &&
+        (!endDay || endDay >= targetKey)
+      );
     }
 
-    if (freq === 'WEEKLY') {
-      const effectiveStart = startDay || createdDay;
-      if (!effectiveStart) return !endDay || D <= endDay;
-      const weekEnd = addDaysToDayString(effectiveStart, 6);
-      return D >= effectiveStart && D <= weekEnd && (!endDay || D <= endDay);
-    }
-
-    // ONCE (or legacy ONE_TIME)
-    const matchesDay =
-      endDay === D ||
-      startDay === D ||
-      Boolean(startDay && endDay && D >= startDay && D <= endDay);
-    if (matchesDay) return true;
-
-    // Overdue safety for Today view only
-    if (isViewingToday && !isCompleted && endDay && endDay < today) {
-      return true;
-    }
-
-    return false;
+    // ONE_TIME / WEEKLY: strictly match due date
+    return endDay === targetKey;
   }
 
-  // Range Views: This Week (7d) or 3 Months (90d)
+  // Range Views: This Week (7d) or Next 90d
+  if (dateField === 'createdAt') {
+    const rangeStart =
+      preset === 'WEEK' ? addDaysToDayString(today, -6) : addDaysToDayString(today, -90);
+    return Boolean(createdDay && createdDay >= rangeStart && createdDay <= today);
+  }
+
   const rangeStart = today;
   const rangeEnd =
     preset === 'WEEK' ? addDaysToDayString(today, 6) : addDaysToDayString(today, 90);
 
   if (freq === 'DAILY') {
-    return (!startDay || startDay <= rangeEnd) && (!endDay || endDay >= rangeStart);
+    return (
+      !isCompleted &&
+      (!startDay || startDay <= rangeEnd) &&
+      (!endDay || endDay >= rangeStart)
+    );
   }
 
-  if (freq === 'WEEKLY') {
-    const effectiveStart = startDay || createdDay;
-    if (!effectiveStart) return !endDay || endDay >= rangeStart;
-    const sevenDayEnd = addDaysToDayString(effectiveStart, 6);
-    const effectiveEnd = endDay && endDay < sevenDayEnd ? endDay : sevenDayEnd;
-    return effectiveStart <= rangeEnd && effectiveEnd >= rangeStart;
-  }
-
-  // ONCE
-  if (startDay && startDay >= rangeStart && startDay <= rangeEnd) return true;
-  if (endDay && endDay >= rangeStart && endDay <= rangeEnd) return true;
-  if (startDay && endDay && startDay <= rangeStart && endDay >= rangeEnd) return true;
-  if (!isCompleted && endDay && endDay < today) return true;
-
-  return false;
+  return Boolean(endDay && endDay >= rangeStart && endDay <= rangeEnd);
 }

@@ -600,6 +600,11 @@ export const UserDetailView: React.FC = () => {
                                           Allows viewing, filtering, grouping, and managing team general tasks across the company.
                                         </span>
                                       )}
+                                      {item.key === 'add_same_rank_user' && (
+                                        <span className="block text-muted mb-0.5">
+                                          Allows pre-registering and bulk-importing new users at your own role rank (add-only; cannot edit, delete, change roles, or modify permissions of same-rank users).
+                                        </span>
+                                      )}
                                       {item.isEnabled
                                         ? 'Enabled for this user'
                                         : 'Disabled (cannot perform this action)'}

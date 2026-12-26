@@ -63,6 +63,9 @@ export const UserManagementView: React.FC = () => {
   const { id: routeUserId } = useParams<{ id: string }>();
   const { currentUser, company, directory = [], preRegisterUser, isExecutive, canManageUsers, isUnrestricted, roleRank: currentUserRank, hasPermission } = useAuth();
   const canAddUsers = Boolean(isUnrestricted || hasPermission('add_user'));
+  const canAddSameRank = Boolean(
+    isUnrestricted || (currentUserRank ?? 999) <= 1 || hasPermission('add_same_rank_user')
+  );
   const isCEOUser = Boolean(isUnrestricted || isExecutive);
 
   // Determine active tab based on route pathname
@@ -100,14 +103,33 @@ export const UserManagementView: React.FC = () => {
     () => (rolesData as RoleDefinition[]).filter((r) => !r.isSuperAdmin),
     [rolesData]
   );
+  // Strictly below rank for management/filtering/editing (for rank > 1)
   const assignableRoles = useMemo(
     () =>
       roles.filter((r) => {
         if (!r.isActive) return false;
-        if (isUnrestricted) return r.rank >= (currentUserRank ?? 1);
+        if (isUnrestricted || (currentUserRank ?? 999) <= 1) {
+          return r.rank >= (currentUserRank ?? 1);
+        }
         return r.rank > (currentUserRank ?? 999) && !r.bypassPermissions;
       }),
     [roles, isUnrestricted, currentUserRank]
+  );
+
+  // Roles allowed for Pre-Register / Bulk Import (includes same rank when add_same_rank_user is held)
+  const preRegisterRoles = useMemo(
+    () =>
+      roles.filter((r) => {
+        if (!r.isActive) return false;
+        if (isUnrestricted || (currentUserRank ?? 999) <= 1) {
+          return r.rank >= (currentUserRank ?? 1);
+        }
+        if (canAddSameRank) {
+          return r.rank >= (currentUserRank ?? 999) && !r.bypassPermissions;
+        }
+        return r.rank > (currentUserRank ?? 999) && !r.bypassPermissions;
+      }),
+    [roles, isUnrestricted, currentUserRank, canAddSameRank]
   );
   const loading = usersLoading || rolesLoading;
   const [mutationError, setMutationError] = useState<string | null>(null);
@@ -188,13 +210,15 @@ export const UserManagementView: React.FC = () => {
   };
 
   useEffect(() => {
-    if (assignableRoles.length > 0 && !formRoleId) {
+    if (preRegisterRoles.length > 0 && !preRegisterRoles.some((r) => r.id === formRoleId)) {
       const defaultRole =
-        assignableRoles.find((r) => !r.isExecutive && !r.canManageUsers) ||
-        assignableRoles[assignableRoles.length - 1];
+        preRegisterRoles.find((r) => !r.isExecutive && !r.canManageUsers) ||
+        preRegisterRoles[preRegisterRoles.length - 1];
       setFormRoleId(defaultRole.id);
+    } else if (preRegisterRoles.length === 0 && formRoleId) {
+      setFormRoleId('');
     }
-  }, [assignableRoles, formRoleId]);
+  }, [preRegisterRoles, formRoleId]);
 
   // Sync tab and filter when route changes
   useEffect(() => {
@@ -245,7 +269,7 @@ export const UserManagementView: React.FC = () => {
 
     setSubmitting(true);
     try {
-      const selectedRole = assignableRoles.find((r) => r.id === formRoleId) || roles.find((r) => r.id === formRoleId);
+      const selectedRole = preRegisterRoles.find((r) => r.id === formRoleId) || roles.find((r) => r.id === formRoleId);
       const res = await preRegisterUser({
         name: formName.trim(),
         email: formEmail.trim(),
@@ -508,7 +532,7 @@ export const UserManagementView: React.FC = () => {
 
   const availableRoleOptions = useMemo(() => {
     const names = new Set<string>();
-    roles.forEach((r) => {
+    preRegisterRoles.forEach((r) => {
       if (r.name) names.add(r.name);
     });
     users.forEach((u) => {
@@ -516,7 +540,7 @@ export const UserManagementView: React.FC = () => {
       if (rName) names.add(rName);
     });
     return Array.from(names);
-  }, [roles, users]);
+  }, [preRegisterRoles, users]);
 
   const filteredUsers = users.filter((u) => {
     const matchesSearch =
@@ -548,8 +572,12 @@ export const UserManagementView: React.FC = () => {
 
   const pendingCount = users.filter((u) => !u.isSignupCompleted).length;
 
-  const activeSeatCount = summaryData?.totalUsers ?? users.length;
-  const maxSeats = summaryData?.maxUsers ?? ((company as any)?.maxUsers as number | null | undefined);
+  const activeSeatCount =
+    (summaryData as any)?.seatCapacity?.used ?? summaryData?.totalUsers ?? users.length;
+  const maxSeats =
+    (summaryData as any)?.seatCapacity?.max ??
+    summaryData?.maxUsers ??
+    ((company as any)?.maxUsers as number | null | undefined);
   const seatUsagePct = maxSeats && maxSeats > 0 ? Math.min(100, Math.round((activeSeatCount / maxSeats) * 100)) : null;
 
   return (
@@ -579,7 +607,10 @@ export const UserManagementView: React.FC = () => {
 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             {/* Seat Capacity Meter */}
-            <div className="px-3.5 py-2 rounded-xl bg-surface-subtle border border-line min-w-[180px] space-y-1.5">
+            <div
+              title="Total company seats used across all roles"
+              className="px-3.5 py-2 rounded-xl bg-surface-subtle border border-line min-w-[180px] space-y-1.5"
+            >
               <div className="flex items-center justify-between text-[11px] tabular-nums">
                 <span className="font-semibold text-muted">Seat Capacity</span>
                 <span className="font-bold text-ink">
@@ -1300,12 +1331,17 @@ export const UserManagementView: React.FC = () => {
                   <SoftSelect
                     value={formRoleId}
                     onChange={(val) => setFormRoleId(val)}
+                    disabled={preRegisterRoles.length === 0}
+                    placeholder="No assignable roles available."
                     className="w-full [&>button]:min-h-[44px]"
-                    options={assignableRoles.map((r) => ({
+                    options={preRegisterRoles.map((r) => ({
                       value: r.id,
                       label: `${r.name} (Rank ${r.rank}${r.isExecutive ? ' • Executive' : ''})`,
                     }))}
                   />
+                  {preRegisterRoles.length === 0 && (
+                    <p className="text-[11px] text-rose-500 mt-1">No assignable roles available.</p>
+                  )}
                 </div>
               </div>
 
@@ -1330,11 +1366,15 @@ export const UserManagementView: React.FC = () => {
               <div className="pt-2">
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || preRegisterRoles.length === 0}
                   className="w-full py-2.5 px-4 rounded-xl bg-[#2D5A34] hover:bg-[#234729] text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer min-h-[44px] disabled:opacity-50"
                 >
                   <UserPlus className="w-4 h-4" />
-                  {submitting ? 'Registering Candidate...' : 'Pre-Register User & Authorize Signup'}
+                  {submitting
+                    ? 'Registering Candidate...'
+                    : preRegisterRoles.length === 0
+                      ? 'No assignable roles available.'
+                      : 'Pre-Register User & Authorize Signup'}
                 </button>
               </div>
             </form>

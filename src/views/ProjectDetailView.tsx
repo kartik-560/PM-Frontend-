@@ -26,6 +26,7 @@ import {
   getLocalTodayString,
   matchesTaskDateFilter,
   normalizeTaskFrequencyLabel,
+  TaskDateFilterField,
   TaskDateFilterPreset,
   toLocalDayString,
 } from '../utils/taskDateFilter.ts';
@@ -391,6 +392,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const [dateFilterPreset, setDateFilterPreset] = useState<TaskDateFilterPreset>(() =>
     isExecutiveViewer(currentUser) ? 'ALL' : 'TODAY'
   );
+  const [dateFilterField, setDateFilterField] = useState<TaskDateFilterField>('dueDate');
   const [showCustomDatePicker, setShowCustomDatePicker] = useState(false);
   const [showHeaderActionsMenu, setShowHeaderActionsMenu] = useState(false);
   const [openPhaseMenuId, setOpenPhaseMenuId] = useState<string | null>(null);
@@ -413,6 +415,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     hasUserChangedTaskFilterRef.current = false;
     setTaskAssigneeScope(isExecutiveViewer(currentUser) ? 'ALL' : 'SELF');
     setDateFilterPreset(isExecutiveViewer(currentUser) ? 'ALL' : 'TODAY');
+    setDateFilterField('dueDate');
     setTaskMemberFilter('ALL');
     setCustomDateFilter('');
     setShowCustomDatePicker(false);
@@ -1320,11 +1323,11 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           phases: updatedPhases,
           metrics: prev.metrics
             ? {
-                ...prev.metrics,
-                progress,
-                completedTasks,
-                totalTasks,
-              }
+              ...prev.metrics,
+              progress,
+              completedTasks,
+              totalTasks,
+            }
             : prev.metrics,
         };
       });
@@ -1940,13 +1943,13 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           issues: (prev.issues || []).map((i) =>
             i.id === reopenIssueId
               ? {
-                  ...i,
-                  state: 'Open' as IssueState,
-                  closedAt: null,
-                  assigneeId: data.issue?.assigneeId ?? i.assigneeId,
-                  assignee: data.issue?.assignee ?? i.assignee,
-                  reopenComment: reopenComment.trim() || i.reopenComment,
-                }
+                ...i,
+                state: 'Open' as IssueState,
+                closedAt: null,
+                assigneeId: data.issue?.assigneeId ?? i.assigneeId,
+                assignee: data.issue?.assignee ?? i.assignee,
+                reopenComment: reopenComment.trim() || i.reopenComment,
+              }
               : i
           ),
         };
@@ -2213,11 +2216,10 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       {/* Toast Notification */}
       {toastMessage && (
         <div
-          className={`fixed top-16 right-4 left-4 sm:left-auto z-50 px-4 py-3 rounded-xl shadow-xl border max-w-md text-xs font-semibold flex items-center justify-between gap-3 bg-surface ${
-            toastMessage.type === 'error'
+          className={`fixed top-16 right-4 left-4 sm:left-auto z-50 px-4 py-3 rounded-xl shadow-xl border max-w-md text-xs font-semibold flex items-center justify-between gap-3 bg-surface ${toastMessage.type === 'error'
               ? 'text-danger border-danger/40'
               : 'text-success border-success/40'
-          }`}
+            }`}
         >
           <div className="flex items-center gap-2">
             {toastMessage.type === 'error' ? (
@@ -2291,12 +2293,12 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                     overrideInfo={
                       project.statusLogs?.[0]
                         ? {
-                            fromStatus: project.statusLogs[0].fromStatus,
-                            toStatus: project.statusLogs[0].toStatus,
-                            reason: project.statusLogs[0].reason,
-                            userName: project.statusLogs[0].user?.name,
-                            createdAt: project.statusLogs[0].createdAt,
-                          }
+                          fromStatus: project.statusLogs[0].fromStatus,
+                          toStatus: project.statusLogs[0].toStatus,
+                          reason: project.statusLogs[0].reason,
+                          userName: project.statusLogs[0].user?.name,
+                          createdAt: project.statusLogs[0].createdAt,
+                        }
                         : null
                     }
                     size="sm"
@@ -2363,12 +2365,12 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                       overrideInfo={
                         project.statusLogs?.[0]
                           ? {
-                              fromStatus: project.statusLogs[0].fromStatus,
-                              toStatus: project.statusLogs[0].toStatus,
-                              reason: project.statusLogs[0].reason,
-                              userName: project.statusLogs[0].user?.name,
-                              createdAt: project.statusLogs[0].createdAt,
-                            }
+                            fromStatus: project.statusLogs[0].fromStatus,
+                            toStatus: project.statusLogs[0].toStatus,
+                            reason: project.statusLogs[0].reason,
+                            userName: project.statusLogs[0].user?.name,
+                            createdAt: project.statusLogs[0].createdAt,
+                          }
                           : null
                       }
                       size="sm"
@@ -2468,44 +2470,44 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                       </button>
                       <button
                         id="status-override-button"
-                      type="button"
-                      onClick={() => {
-                        setShowHeaderActionsMenu(false);
-                        setShowOverrideModal(true);
-                      }}
-                      className="w-full text-left px-3 py-2 text-xs font-medium text-ink hover:bg-surface-hover flex items-center gap-2 cursor-pointer"
-                    >
-                      <Edit2 className="w-3.5 h-3.5 text-accent" />
-                      <span>Override Status</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={logoSaving}
-                      onClick={() => {
-                        setShowHeaderActionsMenu(false);
-                        detailLogoInputRef.current?.click();
-                      }}
-                      className="w-full text-left px-3 py-2 text-xs font-medium text-ink hover:bg-surface-hover flex items-center gap-2 cursor-pointer disabled:opacity-50"
-                    >
-                      <Camera className="w-3.5 h-3.5 text-muted" />
-                      <span>{project.logoUrl ? 'Change Logo' : 'Upload Logo'}</span>
-                    </button>
-                    {project.logoUrl && (
+                        type="button"
+                        onClick={() => {
+                          setShowHeaderActionsMenu(false);
+                          setShowOverrideModal(true);
+                        }}
+                        className="w-full text-left px-3 py-2 text-xs font-medium text-ink hover:bg-surface-hover flex items-center gap-2 cursor-pointer"
+                      >
+                        <Edit2 className="w-3.5 h-3.5 text-accent" />
+                        <span>Override Status</span>
+                      </button>
                       <button
                         type="button"
                         disabled={logoSaving}
                         onClick={() => {
                           setShowHeaderActionsMenu(false);
-                          void handleRemoveDetailLogo();
+                          detailLogoInputRef.current?.click();
                         }}
-                        className="w-full text-left px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                        className="w-full text-left px-3 py-2 text-xs font-medium text-ink hover:bg-surface-hover flex items-center gap-2 cursor-pointer disabled:opacity-50"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Remove Logo</span>
+                        <Camera className="w-3.5 h-3.5 text-muted" />
+                        <span>{project.logoUrl ? 'Change Logo' : 'Upload Logo'}</span>
                       </button>
-                    )}
-                  </div>
-                )}
+                      {project.logoUrl && (
+                        <button
+                          type="button"
+                          disabled={logoSaving}
+                          onClick={() => {
+                            setShowHeaderActionsMenu(false);
+                            void handleRemoveDetailLogo();
+                          }}
+                          className="w-full text-left px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Remove Logo</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -2670,11 +2672,10 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             key={tab.key}
             type="button"
             onClick={() => setActiveTab(tab.key as any)}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer flex items-center gap-1.5 shrink-0 ${
-              activeTab === tab.key
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer flex items-center gap-1.5 shrink-0 ${activeTab === tab.key
                 ? 'crest-btn-primary'
                 : 'bg-surface border border-line text-muted hover:text-ink'
-            }`}
+              }`}
           >
             <span>{tab.label}</span>
             {tab.count !== undefined && (
@@ -2747,11 +2748,10 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                       id={`tab-btn-${tab.key}`}
                       type="button"
                       onClick={() => setActiveTab(tab.key as any)}
-                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                        isActive
+                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${isActive
                           ? 'bg-accent-soft text-ink border-l-2 border-brand'
                           : 'text-muted hover:text-ink hover:bg-surface-subtle border-l-2 border-transparent'
-                      }`}
+                        }`}
                     >
                       <span className="flex items-center gap-2 min-w-0">
                         <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-accent' : 'text-muted'}`} />
@@ -2759,11 +2759,10 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                       </span>
                       {'count' in tab && tab.count !== undefined && (
                         <span
-                          className={`text-[10px] px-1.5 py-0.5 rounded-full tabular-nums shrink-0 ${
-                            isActive
+                          className={`text-[10px] px-1.5 py-0.5 rounded-full tabular-nums shrink-0 ${isActive
                               ? 'bg-brand text-white'
                               : 'bg-surface-subtle text-muted border border-line'
-                          }`}
+                            }`}
                         >
                           {tab.count}
                         </span>
@@ -2779,1687 +2778,1834 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
         {/* Right Content Stage */}
         <div className="flex-1 min-w-0 w-full">
 
-      {/* TAB 1: PHASES & TASKS */}
-      {activeTab === 'phases' && (
-        <div className="space-y-4 sm:space-y-6">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="font-display text-base sm:text-lg font-bold text-ink">
-              Execution Phases ({project.phases.length})
-            </h3>
-            {canManage && (
-              <button
-                id="add-phase-button"
-                onClick={() => {
-                  const today = getLocalTodayString();
-                  setNewPhaseStart(today);
-                  if (project?.endDate) {
-                    const projectEnd = project.endDate.slice(0, 10);
-                    setNewPhaseEnd(projectEnd >= today ? projectEnd : today);
-                  }
-                  setShowNewPhaseModal(true);
-                }}
-                className="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer min-h-[36px] sm:min-h-[44px] shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Add Phase
-              </button>
-            )}
-          </div>
-
-          {project.phases.length === 0 && (
-            <div className="p-8 rounded-2xl bg-surface border border-line text-center space-y-2">
-              <p className="text-xs text-muted">No phases have been created for this project yet.</p>
-            </div>
-          )}
-
-          {project.phases.length > 0 && (() => {
-            const memberTaskCounts = new Map<string, number>();
-            let unassignedTaskCount = 0;
-            let myTaskCount = 0;
-            const memberMap = new Map<string, { id: string; name: string }>();
-
-            for (const m of project.memberships || []) {
-              if (m.user?.id) {
-                memberMap.set(m.user.id, { id: m.user.id, name: m.user.name });
-              }
-            }
-            for (const p of project.phases) {
-              for (const t of p.tasks) {
-                if (!t.assigneeId) {
-                  unassignedTaskCount += 1;
-                } else {
-                  memberTaskCounts.set(t.assigneeId, (memberTaskCounts.get(t.assigneeId) || 0) + 1);
-                  if (currentUser?.id && t.assigneeId === currentUser.id) {
-                    myTaskCount += 1;
-                  }
-                  if (t.assignee?.id && !memberMap.has(t.assignee.id)) {
-                    memberMap.set(t.assignee.id, { id: t.assignee.id, name: t.assignee.name });
-                  }
-                }
-              }
-            }
-            const sortedMemberOptions = Array.from(memberMap.values()).sort((a, b) =>
-              a.name.localeCompare(b.name)
-            );
-
-            const combinedAssigneeValue =
-              taskMemberFilter !== 'ALL'
-                ? taskMemberFilter === 'ME'
-                  ? 'SELF'
-                  : taskMemberFilter
-                : taskAssigneeScope;
-
-            const handleCombinedAssigneeChange = (val: string) => {
-              hasUserChangedTaskFilterRef.current = true;
-              if (val === 'ALL' || val === 'SELF' || val === 'OTHERS') {
-                setTaskAssigneeScope(val);
-                setTaskMemberFilter('ALL');
-              } else {
-                setTaskAssigneeScope('ALL');
-                setTaskMemberFilter(val);
-              }
-            };
-
-            const assigneeOptions = [
-              { value: 'ALL', label: 'All Assignees' },
-              { value: 'SELF', label: `My Tasks (${myTaskCount})` },
-              { value: 'OTHERS', label: 'Others' },
-              { value: 'UNASSIGNED', label: `Unassigned (${unassignedTaskCount})` },
-              ...sortedMemberOptions.map((m) => ({
-                value: m.id,
-                label: `${m.name} (${memberTaskCounts.get(m.id) || 0})`,
-              })),
-            ];
-
-            const scheduleValue = showCustomDatePicker || customDateFilter ? 'CUSTOM' : dateFilterPreset;
-            const handleScheduleChange = (val: string) => {
-              hasUserChangedTaskFilterRef.current = true;
-              if (val === 'CUSTOM') {
-                setShowCustomDatePicker(true);
-                if (!customDateFilter) {
-                  setCustomDateFilter(getLocalTodayString());
-                }
-              } else {
-                setShowCustomDatePicker(false);
-                setCustomDateFilter('');
-                setDateFilterPreset(val as TaskDateFilterPreset);
-              }
-            };
-
-            const scheduleOptions = [
-              { value: 'ALL', label: 'All Dates' },
-              { value: 'TODAY', label: 'Today' },
-              { value: 'WEEK', label: 'This Week (7d)' },
-              { value: 'OVERDUE', label: 'Overdue' },
-              { value: 'DAILY_ONLY', label: 'Daily Only' },
-              { value: 'QUARTER', label: 'Next 90d' },
-              { value: 'CUSTOM', label: 'Pick Date...' },
-            ];
-
-            const phaseOptions = [
-              { value: 'ALL', label: `All Phases (${project.phases.length})` },
-              ...project.phases.map((ph) => ({
-                value: ph.id,
-                label: `Phase ${ph.order}: ${ph.name}${ph.isArchived ? ' (Archived)' : ''}`,
-              })),
-            ];
-
-            const activePhasesList = project.phases.filter((ph) => !ph.isArchived);
-            const firstActiveWithTasksId =
-              activePhasesList.find((ph) => ph.tasks.some((t) => t.state !== 'Completed'))?.id ||
-              activePhasesList[0]?.id;
-            const isPhaseExpandedByDefault = (ph: (typeof project.phases)[number]) => {
-              if (ph.isArchived) return false;
-              if (activePhasesList.length >= 4) {
-                return ph.id === firstActiveWithTasksId;
-              }
-              return true;
-            };
-            const areAllExpanded = project.phases.every((ph) =>
-              ph.id in collapsedPhases ? !collapsedPhases[ph.id] : isPhaseExpandedByDefault(ph)
-            );
-
-            const defaultScope = executiveView ? 'ALL' : 'SELF';
-            const defaultDatePreset: TaskDateFilterPreset = executiveView ? 'ALL' : 'TODAY';
-            const hasNonDefaultFilters =
-              taskAssigneeScope !== defaultScope ||
-              taskMemberFilter !== 'ALL' ||
-              selectedPhaseFilter !== 'ALL' ||
-              dateFilterPreset !== defaultDatePreset ||
-              Boolean(customDateFilter) ||
-              Boolean(taskSearch.trim());
-
-            const resetToRoleDefault = () => {
-              hasUserChangedTaskFilterRef.current = false;
-              setTaskAssigneeScope(defaultScope);
-              setTaskMemberFilter('ALL');
-              setSelectedPhaseFilter('ALL');
-              setDateFilterPreset(defaultDatePreset);
-              setCustomDateFilter('');
-              setShowCustomDatePicker(false);
-              setTaskSearch('');
-              setShowMobileTaskFilters(false);
-            };
-
-            const assigneeLabel =
-              assigneeOptions.find((o) => o.value === combinedAssigneeValue)?.label || 'All Assignees';
-            const scheduleLabel = customDateFilter
-              ? customDateFilter
-              : scheduleOptions.find((o) => o.value === dateFilterPreset)?.label || 'All Dates';
-
-            return (
-              <div className="space-y-2">
-                {/* Single-Row Compact Responsive Toolbar */}
-                <div className="bg-surface border border-line rounded-xl p-2.5 flex flex-wrap items-center gap-2">
-                  <div className="relative flex-1 min-w-[200px]">
-                    <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={taskSearch}
-                      onChange={(e) => {
-                        hasUserChangedTaskFilterRef.current = true;
-                        setTaskSearch(e.target.value);
-                      }}
-                      placeholder="Search tasks by title, description, or assignee..."
-                      className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-line bg-surface-subtle text-xs text-ink placeholder:text-muted min-h-[36px] focus:outline-hidden focus:border-accent"
-                    />
-                    {taskSearch && (
-                      <button
-                        type="button"
-                        onClick={() => setTaskSearch('')}
-                        aria-label="Clear task search"
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  <SoftSelect
-                    value={combinedAssigneeValue}
-                    onChange={handleCombinedAssigneeChange}
-                    aria-label="Filter tasks by assignee"
-                    className="shrink-0 min-w-[140px] [&>button]:h-9 [&>button]:min-h-[36px] [&>button]:rounded-lg [&>button]:px-3 [&>button]:text-xs"
-                    options={assigneeOptions}
-                  />
-
-                  <SoftSelect
-                    value={scheduleValue}
-                    onChange={handleScheduleChange}
-                    aria-label="Filter tasks by schedule"
-                    className="shrink-0 min-w-[135px] [&>button]:h-9 [&>button]:min-h-[36px] [&>button]:rounded-lg [&>button]:px-3 [&>button]:text-xs"
-                    options={scheduleOptions}
-                  />
-
-                  {(showCustomDatePicker || customDateFilter) && (
-                    <input
-                      type="date"
-                      value={customDateFilter}
-                      onChange={(e) => {
-                        hasUserChangedTaskFilterRef.current = true;
-                        setCustomDateFilter(e.target.value);
-                      }}
-                      aria-label="Pick specific task date"
-                      className="px-2.5 py-1 rounded-lg border border-line bg-surface-subtle text-xs text-ink h-9 focus:outline-hidden focus:border-accent"
-                    />
-                  )}
-
-                  {project.phases.length > 1 && (
-                    <SoftSelect
-                      value={selectedPhaseFilter}
-                      onChange={(val) => {
-                        hasUserChangedTaskFilterRef.current = true;
-                        setSelectedPhaseFilter(val);
-                        if (val !== 'ALL') {
-                          setCollapsedPhases((prev) => ({ ...prev, [val]: false }));
-                        }
-                      }}
-                      aria-label="Filter by phase"
-                      className="shrink-0 min-w-[150px] max-w-[220px] [&>button]:h-9 [&>button]:min-h-[36px] [&>button]:rounded-lg [&>button]:px-3 [&>button]:text-xs"
-                      options={phaseOptions}
-                    />
-                  )}
-
-                  {selectedPhaseFilter === 'ALL' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextCollapsed: Record<string, boolean> = {};
-                        project.phases.forEach((ph) => {
-                          nextCollapsed[ph.id] = areAllExpanded;
-                        });
-                        setCollapsedPhases(nextCollapsed);
-                      }}
-                      className="shrink-0 h-9 px-3 rounded-lg bg-surface-subtle hover:bg-surface-hover border border-line text-xs font-semibold text-ink cursor-pointer transition-colors"
-                    >
-                      {areAllExpanded ? 'Collapse All' : 'Expand All'}
-                    </button>
-                  )}
-                </div>
-
-                {/* Active Filters Strip (shown ONLY when non-default filters or search are active) */}
-                {hasNonDefaultFilters && (
-                  <div className="bg-surface-subtle border border-line rounded-xl px-3 py-2 flex items-center justify-between gap-2 flex-wrap text-xs">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-muted font-medium">Active filters:</span>
-                      {combinedAssigneeValue !== defaultScope && (
-                        <span className="px-2 py-0.5 rounded-md bg-accent-soft text-accent font-semibold">
-                          {assigneeLabel}
-                        </span>
-                      )}
-                      {(dateFilterPreset !== defaultDatePreset || Boolean(customDateFilter)) && (
-                        <span className="px-2 py-0.5 rounded-md bg-accent-soft text-accent font-semibold">
-                          {scheduleLabel}
-                        </span>
-                      )}
-                      {selectedPhaseFilter !== 'ALL' && (
-                        <span className="px-2 py-0.5 rounded-md bg-accent-soft text-accent font-semibold">
-                          {phaseOptions.find((p) => p.value === selectedPhaseFilter)?.label || 'Phase'}
-                        </span>
-                      )}
-                      {taskSearch.trim() && (
-                        <span className="px-2 py-0.5 rounded-md bg-surface border border-line text-ink font-medium">
-                          &ldquo;{taskSearch.trim()}&rdquo;
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={resetToRoleDefault}
-                      className="text-xs font-semibold text-accent hover:underline cursor-pointer shrink-0"
-                    >
-                      Reset
-                    </button>
-                  </div>
+          {/* TAB 1: PHASES & TASKS */}
+          {activeTab === 'phases' && (
+            <div className="space-y-4 sm:space-y-6">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-display text-base sm:text-lg font-bold text-ink">
+                  Execution Phases ({project.phases.length})
+                </h3>
+                {canManage && (
+                  <button
+                    id="add-phase-button"
+                    onClick={() => {
+                      const today = getLocalTodayString();
+                      setNewPhaseStart(today);
+                      if (project?.endDate) {
+                        const projectEnd = project.endDate.slice(0, 10);
+                        setNewPhaseEnd(projectEnd >= today ? projectEnd : today);
+                      }
+                      setShowNewPhaseModal(true);
+                    }}
+                    className="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer min-h-[36px] sm:min-h-[44px] shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add Phase
+                  </button>
                 )}
               </div>
-            );
-          })()}
 
-          <div className="space-y-3.5 sm:space-y-4">
-            {(() => {
-              const isTaskListFiltered =
-                taskAssigneeScope !== 'ALL' ||
-                taskMemberFilter !== 'ALL' ||
-                dateFilterPreset !== 'ALL' ||
-                Boolean(customDateFilter) ||
-                Boolean(taskSearch.trim());
-              const searchLower = taskSearch.trim().toLowerCase();
+              {project.phases.length === 0 && (
+                <div className="p-8 rounded-2xl bg-surface border border-line text-center space-y-2">
+                  <p className="text-xs text-muted">No phases have been created for this project yet.</p>
+                </div>
+              )}
 
-              const todayDayStr = getLocalTodayString();
-              const phaseEntries = project.phases.map((phase) => {
-                const completedTasksCount = phase.tasks.filter((t) => t.state === 'Completed').length;
-                const totalTasksCount = phase.tasks.length;
-                const phasePct = totalTasksCount > 0 ? Math.round((completedTasksCount / totalTasksCount) * 100) : 0;
-                const visibleTasks = phase.tasks.filter((t) => {
-                  if (taskAssigneeScope === 'SELF') {
-                    if (!currentUser?.id || t.assigneeId !== currentUser.id) return false;
-                  } else if (taskAssigneeScope === 'OTHERS') {
-                    if (currentUser?.id && t.assigneeId === currentUser.id) return false;
+              {project.phases.length > 0 && (() => {
+                const memberTaskCounts = new Map<string, number>();
+                let unassignedTaskCount = 0;
+                let myTaskCount = 0;
+                const memberMap = new Map<string, { id: string; name: string }>();
+
+                for (const m of project.memberships || []) {
+                  if (m.user?.id) {
+                    memberMap.set(m.user.id, { id: m.user.id, name: m.user.name });
                   }
-                  if (taskMemberFilter === 'ME') {
-                    if (!currentUser?.id || t.assigneeId !== currentUser.id) return false;
-                  } else if (taskMemberFilter === 'UNASSIGNED') {
-                    if (t.assigneeId) return false;
-                  } else if (taskMemberFilter !== 'ALL') {
-                    if (t.assigneeId !== taskMemberFilter) return false;
+                }
+                for (const p of project.phases) {
+                  for (const t of p.tasks) {
+                    if (!t.assigneeId) {
+                      unassignedTaskCount += 1;
+                    } else {
+                      memberTaskCounts.set(t.assigneeId, (memberTaskCounts.get(t.assigneeId) || 0) + 1);
+                      if (currentUser?.id && t.assigneeId === currentUser.id) {
+                        myTaskCount += 1;
+                      }
+                      if (t.assignee?.id && !memberMap.has(t.assignee.id)) {
+                        memberMap.set(t.assignee.id, { id: t.assignee.id, name: t.assignee.name });
+                      }
+                    }
                   }
-                  if (!matchesTaskDateFilter(t, dateFilterPreset, customDateFilter || undefined)) {
-                    return false;
+                }
+                const sortedMemberOptions = Array.from(memberMap.values()).sort((a, b) =>
+                  a.name.localeCompare(b.name)
+                );
+
+                const combinedAssigneeValue =
+                  taskMemberFilter !== 'ALL'
+                    ? taskMemberFilter === 'ME'
+                      ? 'SELF'
+                      : taskMemberFilter
+                    : taskAssigneeScope;
+
+                const handleCombinedAssigneeChange = (val: string) => {
+                  hasUserChangedTaskFilterRef.current = true;
+                  if (val === 'ALL' || val === 'SELF' || val === 'OTHERS') {
+                    setTaskAssigneeScope(val);
+                    setTaskMemberFilter('ALL');
+                  } else {
+                    setTaskAssigneeScope('ALL');
+                    setTaskMemberFilter(val);
                   }
-                  if (searchLower) {
-                    const titleMatch = t.title.toLowerCase().includes(searchLower);
-                    const descMatch = (t.description || '').toLowerCase().includes(searchLower);
-                    const assigneeMatch = (t.assignee?.name || '').toLowerCase().includes(searchLower);
-                    if (!titleMatch && !descMatch && !assigneeMatch) return false;
+                };
+
+                const assigneeOptions = [
+                  { value: 'ALL', label: 'All Assignees' },
+                  { value: 'SELF', label: `My Tasks (${myTaskCount})` },
+                  { value: 'OTHERS', label: 'Others' },
+                  { value: 'UNASSIGNED', label: `Unassigned (${unassignedTaskCount})` },
+                  ...sortedMemberOptions.map((m) => ({
+                    value: m.id,
+                    label: `${m.name} (${memberTaskCounts.get(m.id) || 0})`,
+                  })),
+                ];
+
+                const scheduleValue = showCustomDatePicker || customDateFilter ? 'CUSTOM' : dateFilterPreset;
+                const handleScheduleChange = (val: string) => {
+                  hasUserChangedTaskFilterRef.current = true;
+                  if (val === 'CUSTOM') {
+                    setShowCustomDatePicker(true);
+                    if (!customDateFilter) {
+                      setCustomDateFilter(getLocalTodayString());
+                    }
+                  } else {
+                    setShowCustomDatePicker(false);
+                    setCustomDateFilter('');
+                    setDateFilterPreset(val as TaskDateFilterPreset);
+                  }
+                };
+
+                const scheduleOptions = [
+                  { value: 'ALL', label: 'All Dates' },
+                  { value: 'TODAY', label: 'Today' },
+                  { value: 'OVERDUE', label: 'Overdue' },
+                  { value: 'WEEK', label: 'This Week' },
+                  { value: 'DAILY_ONLY', label: 'Daily Only' },
+                  { value: 'QUARTER', label: 'Next 90d' },
+                  { value: 'CUSTOM', label: 'Pick Date...' },
+                ];
+
+                const phaseOptions = [
+                  { value: 'ALL', label: `All Phases (${project.phases.length})` },
+                  ...project.phases.map((ph) => ({
+                    value: ph.id,
+                    label: `Phase ${ph.order}: ${ph.name}${ph.isArchived ? ' (Archived)' : ''}`,
+                  })),
+                ];
+
+                const activePhasesList = project.phases.filter((ph) => !ph.isArchived);
+                const firstActiveWithTasksId =
+                  activePhasesList.find((ph) => ph.tasks.some((t) => t.state !== 'Completed'))?.id ||
+                  activePhasesList[0]?.id;
+                const isPhaseExpandedByDefault = (ph: (typeof project.phases)[number]) => {
+                  if (ph.isArchived) return false;
+                  if (activePhasesList.length >= 4) {
+                    return ph.id === firstActiveWithTasksId;
                   }
                   return true;
-                });
-                const activeTasksCount = totalTasksCount - completedTasksCount;
-                const overdueTasksCount = phase.tasks.filter((t) => {
-                  if (t.state === 'Completed') return false;
-                  const end = toLocalDayString((t as any).endDate ?? t.plannedEnd);
-                  return Boolean(end && end < todayDayStr);
-                }).length;
-                return {
-                  phase,
-                  completedTasksCount,
-                  activeTasksCount,
-                  overdueTasksCount,
-                  totalTasksCount,
-                  phasePct,
-                  visibleTasks,
                 };
-              });
-
-              const activePhasesList = project.phases.filter((ph) => !ph.isArchived);
-              const firstActiveWithTasksId =
-                activePhasesList.find((ph) =>
-                  ph.tasks.some((t) => t.state !== 'Completed')
-                )?.id || activePhasesList[0]?.id;
-
-              const isPhaseExpanded = (phase: (typeof project.phases)[number]) => {
-                if (selectedPhaseFilter !== 'ALL') return true;
-                if (searchLower.length > 0) return true;
-                if (phase.id in collapsedPhases) return !collapsedPhases[phase.id];
-                if (phase.isArchived) return false;
-                if (activePhasesList.length >= 4) {
-                  return phase.id === firstActiveWithTasksId;
-                }
-                return true;
-              };
-
-              const phaseFilteredEntries =
-                selectedPhaseFilter !== 'ALL'
-                  ? phaseEntries.filter((entry) => entry.phase.id === selectedPhaseFilter)
-                  : phaseEntries;
-
-              const renderedPhases =
-                taskMemberFilter !== 'ALL'
-                  ? phaseFilteredEntries.filter((entry) => entry.visibleTasks.length > 0)
-                  : phaseFilteredEntries;
-
-              const selectedMemberDisplay =
-                taskMemberFilter === 'ME'
-                  ? 'you'
-                  : taskMemberFilter === 'UNASSIGNED'
-                    ? 'Unassigned'
-                    : project.memberships?.find((m) => m.user?.id === taskMemberFilter)?.user?.name ||
-                      project.phases.flatMap((p) => p.tasks).find((t) => t.assigneeId === taskMemberFilter)?.assignee?.name ||
-                      'this member';
-
-              if (taskMemberFilter !== 'ALL' && renderedPhases.length === 0) {
-                return (
-                  <div className="p-8 rounded-2xl bg-surface border border-line text-center space-y-2.5">
-                    <p className="text-xs text-muted">
-                      No tasks assigned to <strong className="text-ink">{selectedMemberDisplay}</strong> match the current filters.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setTaskMemberFilter('ALL')}
-                      className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-accent-soft text-accent hover:opacity-90 cursor-pointer"
-                    >
-                      Show All Members
-                    </button>
-                  </div>
+                const areAllExpanded = project.phases.every((ph) =>
+                  ph.id in collapsedPhases ? !collapsedPhases[ph.id] : isPhaseExpandedByDefault(ph)
                 );
-              }
 
-              const totalVisibleTasksAcrossPhases = renderedPhases.reduce(
-                (sum, entry) => sum + entry.visibleTasks.length,
-                0
-              );
-              const totalProjectTaskCount = project.phases.reduce((sum, ph) => sum + ph.tasks.length, 0);
+                const defaultScope = executiveView ? 'ALL' : 'SELF';
+                const defaultDatePreset: TaskDateFilterPreset = executiveView ? 'ALL' : 'TODAY';
+                const hasDateFilterActive = dateFilterPreset !== 'ALL' || Boolean(customDateFilter);
+                const hasNonDefaultFilters =
+                  taskAssigneeScope !== defaultScope ||
+                  taskMemberFilter !== 'ALL' ||
+                  selectedPhaseFilter !== 'ALL' ||
+                  dateFilterPreset !== defaultDatePreset ||
+                  dateFilterField !== 'dueDate' ||
+                  hasDateFilterActive ||
+                  Boolean(taskSearch.trim());
 
-              return (
-                <>
-                  {isTaskListFiltered && totalProjectTaskCount > 0 && totalVisibleTasksAcrossPhases === 0 && (
-                    <div className="p-5 rounded-2xl bg-surface border border-line text-center space-y-2.5">
-                      <p className="text-xs text-muted">
-                        {taskAssigneeScope === 'SELF' && dateFilterPreset === 'TODAY'
-                          ? `No tasks assigned to you for Today (${totalProjectTaskCount} total tasks in this project).`
-                          : `0 of ${totalProjectTaskCount} project tasks match your active filters.`}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          hasUserChangedTaskFilterRef.current = true;
-                          setTaskAssigneeScope('ALL');
-                          setTaskMemberFilter('ALL');
-                          setSelectedPhaseFilter('ALL');
-                          setCustomDateFilter('');
-                          setShowCustomDatePicker(false);
-                          setDateFilterPreset('ALL');
-                          setTaskSearch('');
-                        }}
-                        className="px-4 py-2 rounded-xl text-xs font-semibold bg-brand text-[var(--theme-on-brand)] hover:opacity-90 cursor-pointer"
-                      >
-                        Show all {totalProjectTaskCount} project tasks
-                      </button>
-                    </div>
-                  )}
-                  {renderedPhases.map(({ phase, completedTasksCount, activeTasksCount, overdueTasksCount, totalTasksCount, phasePct, visibleTasks }) => {
-                    const expanded = isPhaseExpanded(phase);
-                    const isPhaseMenuOpen = openPhaseMenuId === phase.id;
-                    return (
-                    <div
-                      key={phase.id}
-                      id={`phase-card-${phase.id}`}
-                      className="crest-surface rounded-xl overflow-visible"
-                    >
-                      {/* Slim Collapsible Phase Header Bar */}
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        aria-expanded={expanded}
-                        onClick={() =>
-                          setCollapsedPhases((prev) => ({
-                            ...prev,
-                            [phase.id]: expanded,
-                          }))
-                        }
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            setCollapsedPhases((prev) => ({
-                              ...prev,
-                              [phase.id]: expanded,
-                            }));
-                          }
-                        }}
-                        className={`px-4 py-3 bg-surface-subtle/90 rounded-t-xl ${
-                          expanded ? 'border-b border-line' : 'rounded-b-xl'
-                        } flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer select-none hover:bg-surface-hover/50 transition-colors`}
-                      >
-                        <div className="space-y-1.5 min-w-0 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-muted shrink-0">
-                              {expanded ? (
-                                <ChevronDown className="w-4 h-4" />
-                              ) : (
-                                <ChevronRight className="w-4 h-4" />
-                              )}
-                            </span>
-                            <span className="text-[10px] font-bold text-brand bg-accent-soft border border-brand/35 px-2 py-0.5 rounded-md shrink-0 tabular-nums">
-                              Phase {phase.order}
-                            </span>
-                            <h4 className="font-bold text-sm text-ink truncate">
-                              {phase.name}
-                            </h4>
-                            <span
-                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 tabular-nums ${
-                                activeTasksCount > 0
-                                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/30 [[data-theme="light"]_&]:bg-amber-100 [[data-theme="light"]_&]:text-amber-800 [[data-theme="light"]_&]:border-amber-300'
-                                  : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 [[data-theme="light"]_&]:bg-emerald-100 [[data-theme="light"]_&]:text-emerald-800 [[data-theme="light"]_&]:border-emerald-300'
-                              }`}
-                            >
-                              {activeTasksCount} active
-                            </span>
-                            {phase.isArchived && (
-                              <span className="text-[10px] bg-surface border border-line text-muted px-2 py-0.5 rounded-full shrink-0">
-                                Archived
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2.5 flex-wrap text-[11px] text-muted tabular-nums pl-6">
-                            <span>
-                              {new Date(phase.plannedStart).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} –{' '}
-                              {new Date(phase.plannedEnd).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                            </span>
-                            <span>&bull;</span>
-                            <span>
-                              {activeTasksCount} active &middot; {completedTasksCount} done
-                              {overdueTasksCount > 0 && (
-                                <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                                  {' '}&middot; {overdueTasksCount} overdue
-                                </span>
-                              )}
-                              {isTaskListFiltered && visibleTasks.length !== totalTasksCount && (
-                                <span className="text-ink font-medium">
-                                  {' '}&middot; Showing {visibleTasks.length} of {totalTasksCount}
-                                </span>
-                              )}
-                            </span>
-                            <div className="w-24 h-1.5 rounded-full bg-surface border border-line overflow-hidden hidden sm:block">
-                              <div
-                                className="h-full rounded-full transition-all"
-                                style={{
-                                  width: `${Math.min(100, Math.max(0, phasePct))}%`,
-                                  background: 'linear-gradient(90deg, #A8245B 0%, #D49446 100%)',
-                                }}
-                              />
-                            </div>
-                          </div>
-                        </div>
+                const resetToRoleDefault = () => {
+                  hasUserChangedTaskFilterRef.current = false;
+                  setTaskAssigneeScope(defaultScope);
+                  setTaskMemberFilter('ALL');
+                  setSelectedPhaseFilter('ALL');
+                  setDateFilterPreset(defaultDatePreset);
+                  setDateFilterField('dueDate');
+                  setCustomDateFilter('');
+                  setShowCustomDatePicker(false);
+                  setTaskSearch('');
+                  setShowMobileTaskFilters(false);
+                };
 
-                        <div
-                          className="flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {canCreateTask && (
-                            <button
-                              id={`add-task-btn-${phase.id}`}
-                              onClick={() => {
-                                setSelectedPhaseId(phase.id);
-                                setTaskRows([
-                                  createEmptyTaskRow({
-                                    assigneeIds: canAssignOthers ? [] : currentUser?.id ? [currentUser.id] : [],
-                                  }),
-                                ]);
-                                setShowNewTaskModal(true);
-                                setAssignableUsers(usersList as any);
-                              }}
-                              className="px-3 py-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-line text-xs font-semibold text-ink flex items-center gap-1 cursor-pointer transition-colors"
-                            >
-                              <Plus className="w-3.5 h-3.5 text-accent" />
-                              Task
-                            </button>
-                          )}
-                          {canManage && (
-                            <div className="relative" data-phase-actions-menu>
-                              <button
-                                type="button"
-                                onClick={() => setOpenPhaseMenuId(isPhaseMenuOpen ? null : phase.id)}
-                                title="Phase actions"
-                                aria-label="Phase actions"
-                                className="p-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-line text-muted hover:text-ink flex items-center justify-center cursor-pointer transition-colors"
-                              >
-                                <MoreHorizontal className="w-4 h-4" />
-                              </button>
-                              {isPhaseMenuOpen && (
-                                <div className="absolute right-0 top-full mt-1.5 w-48 rounded-xl bg-surface border border-line shadow-xl py-1.5 z-50">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenPhaseMenuId(null);
-                                      setEditingPhaseTarget({ id: phase.id, name: phase.name });
-                                      setEditingPhaseName(phase.name);
-                                    }}
-                                    className="w-full text-left px-3 py-2 text-xs font-medium text-ink hover:bg-surface-hover flex items-center gap-2 cursor-pointer"
-                                  >
-                                    <Edit2 className="w-3.5 h-3.5 text-accent" />
-                                    <span>Edit Phase Name</span>
-                                  </button>
-                                  {phase.isArchived ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenPhaseMenuId(null);
-                                        void handleUnarchivePhase(phase.id);
-                                      }}
-                                      className="w-full text-left px-3 py-2 text-xs font-medium text-ink hover:bg-surface-hover flex items-center gap-2 cursor-pointer"
-                                    >
-                                      <ArchiveRestore className="w-3.5 h-3.5 text-brand" />
-                                      <span>Unarchive Phase</span>
-                                    </button>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenPhaseMenuId(null);
-                                        setPhaseActionConfirm({
-                                          type: 'archive',
-                                          phaseId: phase.id,
-                                          phaseName: phase.name,
-                                          taskCount: totalTasksCount,
-                                        });
-                                      }}
-                                      className="w-full text-left px-3 py-2 text-xs font-medium text-ink hover:bg-surface-hover flex items-center gap-2 cursor-pointer"
-                                    >
-                                      <Archive className="w-3.5 h-3.5 text-muted" />
-                                      <span>Archive Phase</span>
-                                    </button>
-                                  )}
-                                  <div className="my-1 border-t border-line" />
-                                  <button
-                                    type="button"
-                                    disabled={deletingPhaseId === phase.id}
-                                    onClick={() => {
-                                      setOpenPhaseMenuId(null);
-                                      setPhaseActionConfirm({
-                                        type: 'delete',
-                                        phaseId: phase.id,
-                                        phaseName: phase.name,
-                                        taskCount: totalTasksCount,
-                                      });
-                                    }}
-                                    className="w-full text-left px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 flex items-center gap-2 cursor-pointer disabled:opacity-50"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                    <span>Delete Phase</span>
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </div>
+                const todayKeyForLabel = getLocalTodayString();
+                const assigneeLabel =
+                  assigneeOptions.find((o) => o.value === combinedAssigneeValue)?.label || 'All Assignees';
+                const scheduleLabel = customDateFilter
+                  ? `${dateFilterField === 'createdAt' ? 'Added' : 'Due'}: ${customDateFilter}`
+                  : dateFilterPreset === 'TODAY'
+                    ? `Today · ${dateFilterField === 'createdAt' ? 'Added Date' : 'Due Date'} (${todayKeyForLabel})`
+                    : dateFilterPreset === 'OVERDUE'
+                      ? 'Overdue'
+                      : `${scheduleOptions.find((o) => o.value === dateFilterPreset)?.label || 'All Dates'}${dateFilterField === 'createdAt' ? ' · Added Date' : ''
+                      }`;
+
+                return (
+                  <div className="space-y-2">
+                    {/* Single-Row Compact Responsive Toolbar */}
+                    <div className="bg-surface border border-line rounded-xl p-2.5 flex flex-wrap items-center gap-2">
+                      <div className="relative flex-1 min-w-[200px]">
+                        <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={taskSearch}
+                          onChange={(e) => {
+                            hasUserChangedTaskFilterRef.current = true;
+                            setTaskSearch(e.target.value);
+                          }}
+                          placeholder="Search tasks by title, description, or assignee..."
+                          className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-line bg-surface-subtle text-xs text-ink placeholder:text-muted min-h-[36px] focus:outline-hidden focus:border-accent"
+                        />
+                        {taskSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setTaskSearch('')}
+                            aria-label="Clear task search"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
 
-                      {/* Tasks List (Collapsible) */}
-                      {expanded && (
-                      <div className="divide-y divide-line">
-                        {phase.tasks.length === 0 ? (
-                          <div className="p-4 text-xs text-muted italic text-center">
-                            No tasks in this phase yet.
-                          </div>
-                        ) : visibleTasks.length === 0 ? (
-                          <div className="p-4 text-xs text-muted text-center flex items-center justify-center gap-2 flex-wrap">
-                            <span>
-                              0 of {totalTasksCount} tasks match current filter ({activeTasksCount} active, {completedTasksCount} done)
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                hasUserChangedTaskFilterRef.current = true;
-                                setTaskAssigneeScope('ALL');
-                                setTaskMemberFilter('ALL');
-                                setCustomDateFilter('');
-                                setShowCustomDatePicker(false);
-                                setDateFilterPreset('ALL');
-                                setTaskSearch('');
-                              }}
-                              className="text-accent font-semibold hover:underline cursor-pointer"
-                            >
-                              Clear filter
-                            </button>
-                          </div>
-                        ) : (
-                      visibleTasks.map((task) => {
-                        const isExpanded = expandedTasks[task.id];
-                        const canEditTask =
-                          isCEO ||
-                          isUnrestricted ||
-                          (currentUser?.roleDefinition?.rank ?? 99) <= 2 ||
-                          isActualProjectOwner ||
-                          task.assigneeId === currentUser?.id;
+                      <SoftSelect
+                        value={combinedAssigneeValue}
+                        onChange={handleCombinedAssigneeChange}
+                        aria-label="Filter tasks by assignee"
+                        className="shrink-0 min-w-[140px] [&>button]:h-9 [&>button]:min-h-[36px] [&>button]:rounded-lg [&>button]:px-3 [&>button]:text-xs"
+                        options={assigneeOptions}
+                      />
 
+                      <SoftSelect
+                        value={scheduleValue}
+                        onChange={handleScheduleChange}
+                        aria-label="Filter tasks by schedule"
+                        className="shrink-0 min-w-[130px] [&>button]:h-9 [&>button]:min-h-[36px] [&>button]:rounded-lg [&>button]:px-3 [&>button]:text-xs"
+                        options={scheduleOptions}
+                      />
+
+                      <SoftSelect
+                        value={dateFilterField}
+                        onChange={(val) => {
+                          hasUserChangedTaskFilterRef.current = true;
+                          setDateFilterField(val as TaskDateFilterField);
+                        }}
+                        aria-label="Filter by due date or added date"
+                        className="shrink-0 min-w-[132px] [&>button]:h-9 [&>button]:min-h-[36px] [&>button]:rounded-lg [&>button]:px-3 [&>button]:text-xs"
+                        options={[
+                          { value: 'dueDate', label: 'By Due Date' },
+                          { value: 'createdAt', label: 'By Added Date' },
+                        ]}
+                      />
+
+                      {(showCustomDatePicker || customDateFilter) && (
+                        <input
+                          type="date"
+                          value={customDateFilter}
+                          onChange={(e) => {
+                            hasUserChangedTaskFilterRef.current = true;
+                            setCustomDateFilter(e.target.value);
+                          }}
+                          aria-label="Pick specific task date"
+                          className="px-2.5 py-1 rounded-lg border border-line bg-surface-subtle text-xs text-ink h-9 focus:outline-hidden focus:border-accent"
+                        />
+                      )}
+
+                      {project.phases.length > 1 && (
+                        <SoftSelect
+                          value={selectedPhaseFilter}
+                          onChange={(val) => {
+                            hasUserChangedTaskFilterRef.current = true;
+                            setSelectedPhaseFilter(val);
+                            if (val !== 'ALL') {
+                              setCollapsedPhases((prev) => ({ ...prev, [val]: false }));
+                            }
+                          }}
+                          aria-label="Filter by phase"
+                          className="shrink-0 min-w-[150px] max-w-[220px] [&>button]:h-9 [&>button]:min-h-[36px] [&>button]:rounded-lg [&>button]:px-3 [&>button]:text-xs"
+                          options={phaseOptions}
+                        />
+                      )}
+
+                      {selectedPhaseFilter === 'ALL' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextCollapsed: Record<string, boolean> = {};
+                            project.phases.forEach((ph) => {
+                              nextCollapsed[ph.id] = areAllExpanded;
+                            });
+                            setCollapsedPhases(nextCollapsed);
+                          }}
+                          className="shrink-0 h-9 px-3 rounded-lg bg-surface-subtle hover:bg-surface-hover border border-line text-xs font-semibold text-ink cursor-pointer transition-colors"
+                        >
+                          {areAllExpanded ? 'Collapse All' : 'Expand All'}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Active Filters Strip (shown ONLY when non-default filters or search are active) */}
+                    {hasNonDefaultFilters && (
+                      <div className="bg-surface-subtle border border-line rounded-xl px-3 py-2 flex items-center justify-between gap-2 flex-wrap text-xs">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-muted font-medium">Active filters:</span>
+                          {combinedAssigneeValue !== defaultScope && (
+                            <span className="px-2 py-0.5 rounded-md bg-accent-soft text-accent font-semibold">
+                              {assigneeLabel}
+                            </span>
+                          )}
+                          {(dateFilterPreset !== 'ALL' || Boolean(customDateFilter)) && (
+                            <span className="px-2 py-0.5 rounded-md bg-accent-soft text-accent font-semibold">
+                              {scheduleLabel}
+                            </span>
+                          )}
+                          {selectedPhaseFilter !== 'ALL' && (
+                            <span className="px-2 py-0.5 rounded-md bg-accent-soft text-accent font-semibold">
+                              {phaseOptions.find((p) => p.value === selectedPhaseFilter)?.label || 'Phase'}
+                            </span>
+                          )}
+                          {taskSearch.trim() && (
+                            <span className="px-2 py-0.5 rounded-md bg-surface border border-line text-ink font-medium">
+                              &ldquo;{taskSearch.trim()}&rdquo;
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={resetToRoleDefault}
+                          className="text-xs font-semibold text-accent hover:underline cursor-pointer shrink-0"
+                        >
+                          Reset
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              <div className="space-y-3.5 sm:space-y-4">
+                {(() => {
+                  const isTaskListFiltered =
+                    taskAssigneeScope !== 'ALL' ||
+                    taskMemberFilter !== 'ALL' ||
+                    dateFilterPreset !== 'ALL' ||
+                    Boolean(customDateFilter) ||
+                    Boolean(taskSearch.trim());
+                  const searchLower = taskSearch.trim().toLowerCase();
+
+                  const todayDayStr = getLocalTodayString();
+                  const phaseEntries = project.phases.map((phase) => {
+                    const completedTasksCount = phase.tasks.filter((t) => t.state === 'Completed').length;
+                    const totalTasksCount = phase.tasks.length;
+                    const phasePct = totalTasksCount > 0 ? Math.round((completedTasksCount / totalTasksCount) * 100) : 0;
+                    const visibleTasks = phase.tasks.filter((t) => {
+                      if (taskAssigneeScope === 'SELF') {
+                        if (!currentUser?.id || t.assigneeId !== currentUser.id) return false;
+                      } else if (taskAssigneeScope === 'OTHERS') {
+                        if (currentUser?.id && t.assigneeId === currentUser.id) return false;
+                      }
+                      if (taskMemberFilter === 'ME') {
+                        if (!currentUser?.id || t.assigneeId !== currentUser.id) return false;
+                      } else if (taskMemberFilter === 'UNASSIGNED') {
+                        if (t.assigneeId) return false;
+                      } else if (taskMemberFilter !== 'ALL') {
+                        if (t.assigneeId !== taskMemberFilter) return false;
+                      }
+                      if (!matchesTaskDateFilter(t, dateFilterPreset, customDateFilter || undefined, dateFilterField)) {
+                        return false;
+                      }
+                      if (searchLower) {
+                        const titleMatch = t.title.toLowerCase().includes(searchLower);
+                        const descMatch = (t.description || '').toLowerCase().includes(searchLower);
+                        const assigneeMatch = (t.assignee?.name || '').toLowerCase().includes(searchLower);
+                        if (!titleMatch && !descMatch && !assigneeMatch) return false;
+                      }
+                      return true;
+                    });
+                    const activeTasksCount = totalTasksCount - completedTasksCount;
+                    const overdueTasksCount = phase.tasks.filter((t) => {
+                      if (t.state === 'Completed') return false;
+                      const end = toLocalDayString((t as any).endDate ?? t.plannedEnd);
+                      return Boolean(end && end < todayDayStr);
+                    }).length;
+                    return {
+                      phase,
+                      completedTasksCount,
+                      activeTasksCount,
+                      overdueTasksCount,
+                      totalTasksCount,
+                      phasePct,
+                      visibleTasks,
+                    };
+                  });
+
+                  const activePhasesList = project.phases.filter((ph) => !ph.isArchived);
+                  const firstActiveWithTasksId =
+                    activePhasesList.find((ph) =>
+                      ph.tasks.some((t) => t.state !== 'Completed')
+                    )?.id || activePhasesList[0]?.id;
+
+                  const isPhaseExpanded = (phase: (typeof project.phases)[number]) => {
+                    if (selectedPhaseFilter !== 'ALL') return true;
+                    if (searchLower.length > 0) return true;
+                    if (phase.id in collapsedPhases) return !collapsedPhases[phase.id];
+                    if (phase.isArchived) return false;
+                    if (activePhasesList.length >= 4) {
+                      return phase.id === firstActiveWithTasksId;
+                    }
+                    return true;
+                  };
+
+                  const phaseFilteredEntries =
+                    selectedPhaseFilter !== 'ALL'
+                      ? phaseEntries.filter((entry) => entry.phase.id === selectedPhaseFilter)
+                      : phaseEntries;
+
+                  const renderedPhases =
+                    taskMemberFilter !== 'ALL'
+                      ? phaseFilteredEntries.filter((entry) => entry.visibleTasks.length > 0)
+                      : phaseFilteredEntries;
+
+                  const selectedMemberDisplay =
+                    taskMemberFilter === 'ME'
+                      ? 'you'
+                      : taskMemberFilter === 'UNASSIGNED'
+                        ? 'Unassigned'
+                        : project.memberships?.find((m) => m.user?.id === taskMemberFilter)?.user?.name ||
+                        project.phases.flatMap((p) => p.tasks).find((t) => t.assigneeId === taskMemberFilter)?.assignee?.name ||
+                        'this member';
+
+                  if (taskMemberFilter !== 'ALL' && renderedPhases.length === 0) {
+                    return (
+                      <div className="p-8 rounded-2xl bg-surface border border-line text-center space-y-2.5">
+                        <p className="text-xs text-muted">
+                          No tasks assigned to <strong className="text-ink">{selectedMemberDisplay}</strong> match the current filters.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setTaskMemberFilter('ALL')}
+                          className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-accent-soft text-accent hover:opacity-90 cursor-pointer"
+                        >
+                          Show All Members
+                        </button>
+                      </div>
+                    );
+                  }
+
+                  const totalVisibleTasksAcrossPhases = renderedPhases.reduce(
+                    (sum, entry) => sum + entry.visibleTasks.length,
+                    0
+                  );
+                  const totalProjectTaskCount = project.phases.reduce((sum, ph) => sum + ph.tasks.length, 0);
+
+                  return (
+                    <>
+                      {isTaskListFiltered && totalProjectTaskCount > 0 && totalVisibleTasksAcrossPhases === 0 && (
+                        <div className="p-5 rounded-2xl bg-surface border border-line text-center space-y-2.5">
+                          <p className="text-xs text-muted">
+                            {taskAssigneeScope === 'SELF' && dateFilterPreset === 'TODAY'
+                              ? `No tasks assigned to you for Today (${totalProjectTaskCount} total tasks in this project).`
+                              : `0 of ${totalProjectTaskCount} project tasks match your active filters.`}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              hasUserChangedTaskFilterRef.current = true;
+                              setTaskAssigneeScope('ALL');
+                              setTaskMemberFilter('ALL');
+                              setSelectedPhaseFilter('ALL');
+                              setCustomDateFilter('');
+                              setShowCustomDatePicker(false);
+                              setDateFilterPreset('ALL');
+                              setTaskSearch('');
+                            }}
+                            className="px-4 py-2 rounded-xl text-xs font-semibold bg-brand text-[var(--theme-on-brand)] hover:opacity-90 cursor-pointer"
+                          >
+                            Show all {totalProjectTaskCount} project tasks
+                          </button>
+                        </div>
+                      )}
+                      {renderedPhases.map(({ phase, completedTasksCount, activeTasksCount, overdueTasksCount, totalTasksCount, phasePct, visibleTasks }) => {
+                        const expanded = isPhaseExpanded(phase);
+                        const isPhaseMenuOpen = openPhaseMenuId === phase.id;
                         return (
                           <div
-                            key={task.id}
-                            id={`task-row-${task.id}`}
-                            className="px-4 py-3 hover:bg-surface-hover/70 transition-colors space-y-2"
+                            key={phase.id}
+                            id={`phase-card-${phase.id}`}
+                            className="crest-surface rounded-xl overflow-visible"
                           >
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                              {/* Task Info: Badges -> Title -> Meta */}
-                              <div className="space-y-1.5 flex-1 min-w-0">
-                                {/* Badges */}
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <TaskStateBadge state={task.state} />
-                                  <PriorityBadge priority={task.priority} />
-                                  {task.hasRiskFlag && (
-                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FEE2E2] text-[#991B1B]">
-                                      <Flag className="w-3 h-3" />
-                                      Risk Flagged
-                                    </span>
-                                  )}
-                                  {task.isPrivate && (
-                                    <span
-                                      className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-accent-soft text-accent border border-accent/25"
-                                      title="Private task — visible only to you"
-                                    >
-                                      <Lock className="w-2.5 h-2.5" />
-                                      Private
-                                    </span>
-                                  )}
-                                  {!task.isBaselined && (
-                                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E]">
-                                      Post-baseline
-                                    </span>
-                                  )}
-                                  {normalizeTaskFrequencyLabel(task.frequency) === 'DAILY' && (
-                                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-accent-soft text-accent border border-accent/20">
-                                      Daily{task.dailyHours ? ` · ${task.dailyHours}h/day` : ''} ({(task.completedDates || []).length}/
-                                      {computeInclusiveDays(task.plannedStart, task.plannedEnd)}d)
-                                    </span>
-                                  )}
-                                  {normalizeTaskFrequencyLabel(task.frequency) === 'WEEKLY' && (
-                                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-                                      Weekly
-                                    </span>
-                                  )}
-                                  {task.assigneeId && task.createdById && (
-                                    task.createdById === task.assigneeId ? (
-                                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-surface-subtle text-ink border border-line">
-                                        Self
-                                      </span>
+                            {/* Slim Collapsible Phase Header Bar */}
+                            <div
+                              role="button"
+                              tabIndex={0}
+                              aria-expanded={expanded}
+                              onClick={() =>
+                                setCollapsedPhases((prev) => ({
+                                  ...prev,
+                                  [phase.id]: expanded,
+                                }))
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  setCollapsedPhases((prev) => ({
+                                    ...prev,
+                                    [phase.id]: expanded,
+                                  }));
+                                }
+                              }}
+                              className={`px-4 py-3 bg-surface-subtle/90 rounded-t-xl ${expanded ? 'border-b border-line' : 'rounded-b-xl'
+                                } flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer select-none hover:bg-surface-hover/50 transition-colors`}
+                            >
+                              <div className="space-y-1.5 min-w-0 flex-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-muted shrink-0">
+                                    {expanded ? (
+                                      <ChevronDown className="w-4 h-4" />
                                     ) : (
-                                      <span
-                                        className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-accent-soft text-accent border border-accent/20"
-                                        title={task.createdBy?.name ? `Assigned by ${task.createdBy.name}` : undefined}
-                                      >
-                                        Assigned
-                                      </span>
-                                    )
+                                      <ChevronRight className="w-4 h-4" />
+                                    )}
+                                  </span>
+                                  <span className="text-[10px] font-bold text-brand bg-accent-soft border border-brand/35 px-2 py-0.5 rounded-md shrink-0 tabular-nums">
+                                    Phase {phase.order}
+                                  </span>
+                                  <h4 className="font-bold text-sm text-ink truncate">
+                                    {phase.name}
+                                  </h4>
+                                  <span
+                                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 tabular-nums ${activeTasksCount > 0
+                                        ? 'bg-amber-500/15 text-amber-300 border-amber-500/30 [[data-theme="light"]_&]:bg-amber-100 [[data-theme="light"]_&]:text-amber-800 [[data-theme="light"]_&]:border-amber-300'
+                                        : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 [[data-theme="light"]_&]:bg-emerald-100 [[data-theme="light"]_&]:text-emerald-800 [[data-theme="light"]_&]:border-emerald-300'
+                                      }`}
+                                  >
+                                    {activeTasksCount} active
+                                  </span>
+                                  {phase.isArchived && (
+                                    <span className="text-[10px] bg-surface border border-line text-muted px-2 py-0.5 rounded-full shrink-0">
+                                      Archived
+                                    </span>
                                   )}
                                 </div>
-
-                                {/* Title (clickable to toggle detail panel) */}
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setExpandedTasks((prev) => ({
-                                      ...prev,
-                                      [task.id]: !prev[task.id],
-                                    }))
-                                  }
-                                  className="text-left font-semibold text-[13px] sm:text-base text-ink hover:text-accent leading-snug break-words cursor-pointer transition-colors block w-full"
-                                >
-                                  {task.title}
-                                </button>
-
-                                {/* Meta: Assignee, Hours, Due date */}
-                                <div className="text-[11px] sm:text-xs text-muted flex items-center gap-1.5 sm:gap-3 flex-wrap pt-0.5">
-                                  <span className="inline-flex items-center gap-1.5 flex-wrap">
-                                    <span>
-                                      {task.assigneeId && task.createdById && task.createdById === task.assigneeId
-                                        ? 'Self:'
-                                        : 'Assigned:'}
-                                    </span>
-                                    <strong className="text-ink">{task.assignee?.name || 'Unassigned'}</strong>
-                                    {task.assigneeId && task.createdById && task.createdById !== task.assigneeId && task.createdBy?.name && (
-                                      <span className="text-[11px] text-muted">
-                                        (by {task.createdBy.name})
-                                      </span>
-                                    )}
-                                    {task.assignee && (
-                                      <span
-                                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${((task.assignee.roleDefinition?.rank ?? 3) >= 4)
-                                          ? 'bg-[#F3E8FF] text-[#6B21A8] border border-[#E9D5FF]'
-                                          : ((task.assignee.roleDefinition?.rank ?? 3) <= 2)
-                                            ? 'bg-[#EFF6FF] text-[#1E40AF] border border-[#BFDBFE]'
-                                            : 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
-                                          }`}
-                                      >
-                                        {task.assignee.roleDefinition?.name || task.assignee.role}
-                                      </span>
-                                    )}
+                                <div className="flex items-center gap-2.5 flex-wrap text-[11px] text-muted tabular-nums pl-6">
+                                  <span>
+                                    {new Date(phase.plannedStart).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} –{' '}
+                                    {new Date(phase.plannedEnd).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                                   </span>
                                   <span>&bull;</span>
                                   <span>
-                                    Planned: <strong>{task.plannedHours} hrs</strong>
-                                  </span>
-                                  <span>&bull;</span>
-                                  <span>
-                                    Due: {new Date(task.plannedEnd).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                                  </span>
-                                  {task.createdAt && !Number.isNaN(new Date(task.createdAt).getTime()) && (
-                                    <>
-                                      <span>&bull;</span>
-                                      <span
-                                        className="whitespace-nowrap"
-                                        title={new Date(task.createdAt).toLocaleString()}
-                                      >
-                                        Added:{' '}
-                                        {new Date(task.createdAt).toLocaleString('en-US', {
-                                          month: 'short',
-                                          day: 'numeric',
-                                          year: 'numeric',
-                                          hour: 'numeric',
-                                          minute: '2-digit',
-                                          hour12: true,
-                                        })}
+                                    {activeTasksCount} active &middot; {completedTasksCount} done
+                                    {overdueTasksCount > 0 && (
+                                      <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                                        {' '}&middot; {overdueTasksCount} overdue
                                       </span>
-                                    </>
-                                  )}
-                                  {task.description && (
-                                    <span
-                                      className="inline-flex items-center gap-1 text-[11px] font-medium text-muted"
-                                      title="Has task description"
-                                    >
-                                      <FileText className="w-3.5 h-3.5 text-accent" />
-                                      <span>Details</span>
-                                    </span>
-                                  )}
-                                  {task.qualityChecks && task.qualityChecks.length > 0 && (
-                                    <span className="text-[#526E55] flex items-center gap-1 w-full sm:w-auto mt-0.5 sm:mt-0">
-                                      <ShieldCheck className="w-3.5 h-3.5" />
-                                      {task.qualityChecks.filter((q) => q.checkedAt).length}/{task.qualityChecks.length} checks
-                                    </span>
-                                  )}
+                                    )}
+                                    {isTaskListFiltered && visibleTasks.length !== totalTasksCount && (
+                                      <span className="text-ink font-medium">
+                                        {' '}&middot; Showing {visibleTasks.length} of {totalTasksCount}
+                                      </span>
+                                    )}
+                                  </span>
+                                  <div className="w-24 h-1.5 rounded-full bg-surface border border-line overflow-hidden hidden sm:block">
+                                    <div
+                                      className="h-full rounded-full transition-all"
+                                      style={{
+                                        width: `${Math.min(100, Math.max(0, phasePct))}%`,
+                                        background: 'linear-gradient(90deg, #A8245B 0%, #D49446 100%)',
+                                      }}
+                                    />
+                                  </div>
                                 </div>
                               </div>
 
-                              {/* Task Action Controls Row */}
-                              <div className="flex items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-line">
-                                {canEditTask && (
-                                  <>
-                                    {task.frequency === 'DAILY' ? (
-                                      <label
-                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-semibold cursor-pointer min-h-[34px] sm:min-h-[40px] transition-colors shrink-0 ${(task.completedDates || []).includes(getTodayDateString())
-                                            ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
-                                            : 'bg-surface border-line-strong text-ink hover:border-accent'
-                                          }`}
-                                        title="Mark task complete for today"
-                                      >
-                                        {togglingDailyTaskId === task.id ? (
-                                          <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
-                                        ) : (
-                                          <input
-                                            type="checkbox"
-                                            checked={(task.completedDates || []).includes(getTodayDateString())}
-                                            onChange={() => handleToggleDailyComplete(task)}
-                                            className="w-3.5 h-3.5 accent-[#2D5A34] cursor-pointer rounded"
-                                          />
-                                        )}
-                                        <span>Done today</span>
-                                      </label>
-                                    ) : (
-                                      task.plannedStart?.slice(0, 10) === task.plannedEnd?.slice(0, 10) && (
-                                        <label
-                                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-semibold cursor-pointer min-h-[34px] sm:min-h-[40px] transition-colors shrink-0 ${task.state === 'Completed'
-                                              ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
-                                              : 'bg-surface border-line-strong text-ink hover:border-accent'
-                                            }`}
-                                          title="Mark 1-day task complete"
-                                        >
-                                          <input
-                                            type="checkbox"
-                                            checked={task.state === 'Completed'}
-                                            onChange={() =>
-                                              handleTaskStateChange(
-                                                task.id,
-                                                task.state === 'Completed' ? 'Not started' : 'Completed'
-                                              )
-                                            }
-                                            className="w-3.5 h-3.5 accent-[#2D5A34] cursor-pointer rounded"
-                                          />
-                                          <span>Done</span>
-                                        </label>
-                                      )
-                                    )}
-                                    <SoftSelect
-                                      id={`task-state-select-${task.id}`}
-                                      value={task.state}
-                                      onChange={(stateOpt) => {
-                                        if (stateOpt !== task.state) {
-                                          handleTaskStateChange(task.id, stateOpt as Task['state']);
-                                        }
-                                      }}
-                                      className="flex-1 sm:flex-none [&>button]:min-h-[34px] [&>button]:sm:min-h-[40px] [&>button]:px-2.5 [&>button]:py-1.5 [&>button]:text-[11px] [&>button]:sm:text-xs"
-                                      options={[
-                                        { value: 'Not started', label: 'Not started' },
-                                        { value: 'In progress', label: 'In progress' },
-                                        { value: 'Blocked', label: 'Blocked' },
-                                        { value: 'Completed', label: 'Completed' },
-                                      ]}
-                                    />
-
-                                    <button
-                                      type="button"
-                                      onClick={() => openEditTaskModal(task)}
-                                      className="p-2 rounded-xl border border-line bg-surface text-muted hover:text-ink hover:bg-surface-hover min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center cursor-pointer shrink-0"
-                                      title="Edit task"
-                                    >
-                                      <Edit2 className="w-4 h-4" />
-                                    </button>
-
-                                    <button
-                                      onClick={() => handleToggleRiskFlag(task)}
-                                      className={`p-2 rounded-xl border min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center cursor-pointer shrink-0 ${task.hasRiskFlag
-                                        ? 'bg-[#FEE2E2] border-[#FECACA] text-[#B3261E]'
-                                        : 'bg-surface border-[#E0D9CC] text-muted hover:text-[#B3261E]'
-                                        }`}
-                                      title="Flag / unflag execution risk"
-                                    >
-                                      <Flag className="w-4 h-4" />
-                                    </button>
-                                  </>
-                                )}
-
-                                {(canManage || (task.isPrivate && task.createdById === currentUser?.id)) && (
+                              <div
+                                className="flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {canCreateTask && (
                                   <button
-                                    onClick={() => handleDeleteTask(task.id, phase.id, task.title)}
-                                    disabled={deletingTaskId === task.id}
-                                    className="p-2 rounded-xl bg-surface border border-[#E0D9CC] text-[#991B1B] hover:bg-[#FDE8E8] min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center cursor-pointer shrink-0 disabled:opacity-60 disabled:cursor-not-allowed"
-                                    title="Delete task"
+                                    id={`add-task-btn-${phase.id}`}
+                                    onClick={() => {
+                                      setSelectedPhaseId(phase.id);
+                                      setTaskRows([
+                                        createEmptyTaskRow({
+                                          assigneeIds: canAssignOthers ? [] : currentUser?.id ? [currentUser.id] : [],
+                                        }),
+                                      ]);
+                                      setShowNewTaskModal(true);
+                                      setAssignableUsers(usersList as any);
+                                    }}
+                                    className="px-3 py-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-line text-xs font-semibold text-ink flex items-center gap-1 cursor-pointer transition-colors"
                                   >
-                                    {deletingTaskId === task.id ? (
-                                      <Loader2 className="w-4 h-4 animate-spin" />
-                                    ) : (
-                                      <Trash2 className="w-4 h-4" />
-                                    )}
+                                    <Plus className="w-3.5 h-3.5 text-accent" />
+                                    Task
                                   </button>
                                 )}
-
-                                <button
-                                  onClick={() =>
-                                    setExpandedTasks((prev) => ({
-                                      ...prev,
-                                      [task.id]: !prev[task.id],
-                                    }))
-                                  }
-                                  className="p-2 rounded-xl bg-surface border border-[#E0D9CC] text-muted hover:bg-surface-subtle min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center cursor-pointer shrink-0"
-                                  title="Expand quality checks and details"
-                                >
-                                  {isExpanded ? (
-                                    <ChevronUp className="w-4 h-4" />
-                                  ) : (
-                                    <ChevronDown className="w-4 h-4" />
-                                  )}
-                                </button>
+                                {canManage && (
+                                  <div className="relative" data-phase-actions-menu>
+                                    <button
+                                      type="button"
+                                      onClick={() => setOpenPhaseMenuId(isPhaseMenuOpen ? null : phase.id)}
+                                      title="Phase actions"
+                                      aria-label="Phase actions"
+                                      className="p-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-line text-muted hover:text-ink flex items-center justify-center cursor-pointer transition-colors"
+                                    >
+                                      <MoreHorizontal className="w-4 h-4" />
+                                    </button>
+                                    {isPhaseMenuOpen && (
+                                      <div className="absolute right-0 top-full mt-1.5 w-48 rounded-xl bg-surface border border-line shadow-xl py-1.5 z-50">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setOpenPhaseMenuId(null);
+                                            setEditingPhaseTarget({ id: phase.id, name: phase.name });
+                                            setEditingPhaseName(phase.name);
+                                          }}
+                                          className="w-full text-left px-3 py-2 text-xs font-medium text-ink hover:bg-surface-hover flex items-center gap-2 cursor-pointer"
+                                        >
+                                          <Edit2 className="w-3.5 h-3.5 text-accent" />
+                                          <span>Edit Phase Name</span>
+                                        </button>
+                                        {phase.isArchived ? (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setOpenPhaseMenuId(null);
+                                              void handleUnarchivePhase(phase.id);
+                                            }}
+                                            className="w-full text-left px-3 py-2 text-xs font-medium text-ink hover:bg-surface-hover flex items-center gap-2 cursor-pointer"
+                                          >
+                                            <ArchiveRestore className="w-3.5 h-3.5 text-brand" />
+                                            <span>Unarchive Phase</span>
+                                          </button>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setOpenPhaseMenuId(null);
+                                              setPhaseActionConfirm({
+                                                type: 'archive',
+                                                phaseId: phase.id,
+                                                phaseName: phase.name,
+                                                taskCount: totalTasksCount,
+                                              });
+                                            }}
+                                            className="w-full text-left px-3 py-2 text-xs font-medium text-ink hover:bg-surface-hover flex items-center gap-2 cursor-pointer"
+                                          >
+                                            <Archive className="w-3.5 h-3.5 text-muted" />
+                                            <span>Archive Phase</span>
+                                          </button>
+                                        )}
+                                        <div className="my-1 border-t border-line" />
+                                        <button
+                                          type="button"
+                                          disabled={deletingPhaseId === phase.id}
+                                          onClick={() => {
+                                            setOpenPhaseMenuId(null);
+                                            setPhaseActionConfirm({
+                                              type: 'delete',
+                                              phaseId: phase.id,
+                                              phaseName: phase.name,
+                                              taskCount: totalTasksCount,
+                                            });
+                                          }}
+                                          className="w-full text-left px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                          <span>Delete Phase</span>
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
                               </div>
                             </div>
 
-                            {/* Task Expanded Details: Description, Quality Checks & Dependencies */}
-                            {isExpanded && (
-                              <div className="mt-3 pt-3 border-t border-line space-y-3 bg-surface-subtle p-3.5 rounded-xl">
-                                <div className="p-3 rounded-lg bg-surface border border-line space-y-1.5">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="text-xs font-bold text-ink flex items-center gap-1.5">
-                                      <FileText className="w-3.5 h-3.5 text-accent" />
-                                      Description
+                            {/* Tasks List (Collapsible) */}
+                            {expanded && (
+                              <div className="divide-y divide-line">
+                                {phase.tasks.length === 0 ? (
+                                  <div className="p-4 text-xs text-muted italic text-center">
+                                    No tasks in this phase yet.
+                                  </div>
+                                ) : visibleTasks.length === 0 ? (
+                                  <div className="p-4 text-xs text-muted text-center flex items-center justify-center gap-2 flex-wrap">
+                                    <span>
+                                      0 of {totalTasksCount} tasks match current filter ({activeTasksCount} active, {completedTasksCount} done)
                                     </span>
-                                    {canEditTask && (
-                                      <button
-                                        type="button"
-                                        onClick={() => openEditTaskModal(task)}
-                                        className="text-[11px] font-semibold text-accent hover:underline cursor-pointer"
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        hasUserChangedTaskFilterRef.current = true;
+                                        setTaskAssigneeScope('ALL');
+                                        setTaskMemberFilter('ALL');
+                                        setCustomDateFilter('');
+                                        setShowCustomDatePicker(false);
+                                        setDateFilterPreset('ALL');
+                                        setTaskSearch('');
+                                      }}
+                                      className="text-accent font-semibold hover:underline cursor-pointer"
+                                    >
+                                      Clear filter
+                                    </button>
+                                  </div>
+                                ) : (
+                                  visibleTasks.map((task) => {
+                                    const isExpanded = expandedTasks[task.id];
+                                    const canEditTask =
+                                      isCEO ||
+                                      isUnrestricted ||
+                                      (currentUser?.roleDefinition?.rank ?? 99) <= 2 ||
+                                      isActualProjectOwner ||
+                                      task.assigneeId === currentUser?.id;
+
+                                    return (
+                                      <div
+                                        key={task.id}
+                                        id={`task-row-${task.id}`}
+                                        className="px-4 py-3 hover:bg-surface-hover/70 transition-colors space-y-2"
                                       >
-                                        Edit
-                                      </button>
-                                    )}
-                                  </div>
-                                  {task.description ? (
-                                    <p className="text-xs text-ink whitespace-pre-wrap break-words leading-relaxed">
-                                      {task.description}
-                                    </p>
-                                  ) : (
-                                    <p className="text-xs text-muted italic">No description added.</p>
-                                  )}
-                                </div>
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                          {/* Task Info: Badges -> Title -> Meta */}
+                                          <div className="space-y-1.5 flex-1 min-w-0">
+                                            {/* Badges */}
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                              <TaskStateBadge state={task.state} />
+                                              <PriorityBadge priority={task.priority} />
+                                              {task.hasRiskFlag && (
+                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FEE2E2] text-[#991B1B]">
+                                                  <Flag className="w-3 h-3" />
+                                                  Risk Flagged
+                                                </span>
+                                              )}
+                                              {task.isPrivate && (
+                                                <span
+                                                  className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-accent-soft text-accent border border-accent/25"
+                                                  title="Private task — visible only to you"
+                                                >
+                                                  <Lock className="w-2.5 h-2.5" />
+                                                  Private
+                                                </span>
+                                              )}
+                                              {!task.isBaselined && (
+                                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E]">
+                                                  Post-baseline
+                                                </span>
+                                              )}
+                                              {normalizeTaskFrequencyLabel(task.frequency) === 'DAILY' && (
+                                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-accent-soft text-accent border border-accent/20">
+                                                  Daily{task.dailyHours ? ` · ${task.dailyHours}h/day` : ''} ({(task.completedDates || []).length}/
+                                                  {computeInclusiveDays(task.plannedStart, task.plannedEnd)}d)
+                                                </span>
+                                              )}
+                                              {normalizeTaskFrequencyLabel(task.frequency) === 'WEEKLY' && (
+                                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 [[data-theme='dark']_&]:bg-amber-500/15 [[data-theme='dark']_&]:text-amber-300 [[data-theme='dark']_&]:border-amber-500/30">
+                                                  Weekly
+                                                </span>
+                                              )}
+                                              {task.assigneeId && task.createdById && (
+                                                task.createdById === task.assigneeId ? (
+                                                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-surface-subtle text-ink border border-line">
+                                                    Self
+                                                  </span>
+                                                ) : (
+                                                  <span
+                                                    className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-accent-soft text-accent border border-accent/20"
+                                                    title={task.createdBy?.name ? `Assigned by ${task.createdBy.name}` : undefined}
+                                                  >
+                                                    Assigned
+                                                  </span>
+                                                )
+                                              )}
+                                            </div>
 
-                                {task.riskFlagReason && (
-                                  <div className="text-xs text-[#B3261E] bg-[#FEE2E2] p-2 rounded-lg font-medium">
-                                    Risk note: {task.riskFlagReason}
-                                  </div>
-                                )}
-
-                                <div className="space-y-2">
-                                  <div className="flex items-center justify-between">
-                                    <span className="text-xs font-bold text-ink flex items-center gap-1.5">
-                                      <ShieldCheck className="w-4 h-4 text-[#526E55]" />
-                                      Quality Checks (Mandatory checks block completion)
-                                    </span>
-                                  </div>
-
-                                  <div className="space-y-1.5">
-                                    {task.qualityChecks?.map((qc) => {
-                                      const isChecked = !!qc.checkedAt;
-                                      return (
-                                        <div
-                                          key={qc.id}
-                                          className="flex items-center justify-between p-2 rounded-lg bg-surface border border-[#EBE5D8] text-xs"
-                                        >
-                                          <label className="flex items-center gap-2 cursor-pointer select-none">
-                                            <input
-                                              type="checkbox"
-                                              checked={isChecked}
-                                              onChange={() => handleToggleQualityCheck(qc.id)}
-                                              className="w-4 h-4 rounded text-accent accent-accent cursor-pointer"
-                                            />
-                                            <span
-                                              className={
-                                                isChecked ? 'line-through text-muted' : 'text-ink'
+                                            {/* Title (clickable to toggle detail panel) */}
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setExpandedTasks((prev) => ({
+                                                  ...prev,
+                                                  [task.id]: !prev[task.id],
+                                                }))
                                               }
+                                              className="text-left font-semibold text-[13px] sm:text-base text-ink hover:text-accent leading-snug break-words cursor-pointer transition-colors block w-full"
                                             >
-                                              {qc.label}
-                                            </span>
-                                            {qc.mandatory && (
-                                              <span className="text-[10px] font-bold text-[#B3261E] bg-[#FDE8E8] px-1.5 py-0.2 rounded-md">
-                                                Mandatory
+                                              {task.title}
+                                            </button>
+
+                                            {/* Meta: Assignee, Hours, Due date */}
+                                            <div className="text-[11px] sm:text-xs text-muted flex items-center gap-1.5 sm:gap-3 flex-wrap pt-0.5">
+                                              <span className="inline-flex items-center gap-1.5 flex-wrap">
+                                                <span>
+                                                  {task.assigneeId && task.createdById && task.createdById === task.assigneeId
+                                                    ? 'Self:'
+                                                    : 'Assigned:'}
+                                                </span>
+                                                <strong className="text-ink">{task.assignee?.name || 'Unassigned'}</strong>
+                                                {task.assigneeId && task.createdById && task.createdById !== task.assigneeId && task.createdBy?.name && (
+                                                  <span className="text-[11px] text-muted">
+                                                    (by {task.createdBy.name})
+                                                  </span>
+                                                )}
+                                                {task.assignee && (
+                                                  <span
+                                                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${((task.assignee.roleDefinition?.rank ?? 3) >= 4)
+                                                      ? 'bg-[#F3E8FF] text-[#6B21A8] border border-[#E9D5FF]'
+                                                      : ((task.assignee.roleDefinition?.rank ?? 3) <= 2)
+                                                        ? 'bg-[#EFF6FF] text-[#1E40AF] border border-[#BFDBFE]'
+                                                        : 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
+                                                      }`}
+                                                  >
+                                                    {task.assignee.roleDefinition?.name || task.assignee.role}
+                                                  </span>
+                                                )}
                                               </span>
+                                              <span>&bull;</span>
+                                              <span>
+                                                Planned: <strong>{task.plannedHours} hrs</strong>
+                                              </span>
+                                              <span>&bull;</span>
+                                              <span>
+                                                Due: {new Date(task.plannedEnd).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                                              </span>
+                                              {task.createdAt && !Number.isNaN(new Date(task.createdAt).getTime()) && (
+                                                <>
+                                                  <span>&bull;</span>
+                                                  <span
+                                                    className="whitespace-nowrap"
+                                                    title={new Date(task.createdAt).toLocaleString()}
+                                                  >
+                                                    Added:{' '}
+                                                    {new Date(task.createdAt).toLocaleString('en-US', {
+                                                      month: 'short',
+                                                      day: 'numeric',
+                                                      year: 'numeric',
+                                                      hour: 'numeric',
+                                                      minute: '2-digit',
+                                                      hour12: true,
+                                                    })}
+                                                  </span>
+                                                </>
+                                              )}
+                                              {task.description && (
+                                                <span
+                                                  className="inline-flex items-center gap-1 text-[11px] font-medium text-muted"
+                                                  title="Has task description"
+                                                >
+                                                  <FileText className="w-3.5 h-3.5 text-accent" />
+                                                  <span>Details</span>
+                                                </span>
+                                              )}
+                                              {task.qualityChecks && task.qualityChecks.length > 0 && (
+                                                <span className="text-[#526E55] flex items-center gap-1 w-full sm:w-auto mt-0.5 sm:mt-0">
+                                                  <ShieldCheck className="w-3.5 h-3.5" />
+                                                  {task.qualityChecks.filter((q) => q.checkedAt).length}/{task.qualityChecks.length} checks
+                                                </span>
+                                              )}
+                                            </div>
+                                          </div>
+
+                                          {/* Task Action Controls Row */}
+                                          <div className="flex items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-line">
+                                            {canEditTask && (
+                                              <>
+                                                {task.frequency === 'DAILY' ? (
+                                                  <label
+                                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-semibold cursor-pointer min-h-[34px] sm:min-h-[40px] transition-colors shrink-0 ${(task.completedDates || []).includes(getTodayDateString())
+                                                      ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
+                                                      : 'bg-surface border-line-strong text-ink hover:border-accent'
+                                                      }`}
+                                                    title="Mark task complete for today"
+                                                  >
+                                                    {togglingDailyTaskId === task.id ? (
+                                                      <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
+                                                    ) : (
+                                                      <input
+                                                        type="checkbox"
+                                                        checked={(task.completedDates || []).includes(getTodayDateString())}
+                                                        onChange={() => handleToggleDailyComplete(task)}
+                                                        className="w-3.5 h-3.5 accent-[#2D5A34] cursor-pointer rounded"
+                                                      />
+                                                    )}
+                                                    <span>Done today</span>
+                                                  </label>
+                                                ) : (
+                                                  task.plannedStart?.slice(0, 10) === task.plannedEnd?.slice(0, 10) && (
+                                                    <label
+                                                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-semibold cursor-pointer min-h-[34px] sm:min-h-[40px] transition-colors shrink-0 ${task.state === 'Completed'
+                                                        ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
+                                                        : 'bg-surface border-line-strong text-ink hover:border-accent'
+                                                        }`}
+                                                      title="Mark 1-day task complete"
+                                                    >
+                                                      <input
+                                                        type="checkbox"
+                                                        checked={task.state === 'Completed'}
+                                                        onChange={() =>
+                                                          handleTaskStateChange(
+                                                            task.id,
+                                                            task.state === 'Completed' ? 'Not started' : 'Completed'
+                                                          )
+                                                        }
+                                                        className="w-3.5 h-3.5 accent-[#2D5A34] cursor-pointer rounded"
+                                                      />
+                                                      <span>Done</span>
+                                                    </label>
+                                                  )
+                                                )}
+                                                <SoftSelect
+                                                  id={`task-state-select-${task.id}`}
+                                                  value={task.state}
+                                                  onChange={(stateOpt) => {
+                                                    if (stateOpt !== task.state) {
+                                                      handleTaskStateChange(task.id, stateOpt as Task['state']);
+                                                    }
+                                                  }}
+                                                  className="flex-1 sm:flex-none [&>button]:min-h-[34px] [&>button]:sm:min-h-[40px] [&>button]:px-2.5 [&>button]:py-1.5 [&>button]:text-[11px] [&>button]:sm:text-xs"
+                                                  options={[
+                                                    { value: 'Not started', label: 'Not started' },
+                                                    { value: 'In progress', label: 'In progress' },
+                                                    { value: 'Blocked', label: 'Blocked' },
+                                                    { value: 'Completed', label: 'Completed' },
+                                                  ]}
+                                                />
+
+                                                <button
+                                                  type="button"
+                                                  onClick={() => openEditTaskModal(task)}
+                                                  className="p-2 rounded-xl border border-line bg-surface text-muted hover:text-ink hover:bg-surface-hover min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center cursor-pointer shrink-0"
+                                                  title="Edit task"
+                                                >
+                                                  <Edit2 className="w-4 h-4" />
+                                                </button>
+
+                                                <button
+                                                  onClick={() => handleToggleRiskFlag(task)}
+                                                  className={`p-2 rounded-xl border min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center cursor-pointer shrink-0 ${task.hasRiskFlag
+                                                    ? 'bg-[#FEE2E2] border-[#FECACA] text-[#B3261E]'
+                                                    : 'bg-surface border-[#E0D9CC] text-muted hover:text-[#B3261E]'
+                                                    }`}
+                                                  title="Flag / unflag execution risk"
+                                                >
+                                                  <Flag className="w-4 h-4" />
+                                                </button>
+                                              </>
                                             )}
-                                          </label>
 
-                                          {isChecked && (
-                                            <span className="text-[10px] text-[#526E55] italic">
-                                              Verified by {qc.checker?.name || 'team'}
-                                            </span>
-                                          )}
+                                            {(canManage || (task.isPrivate && task.createdById === currentUser?.id)) && (
+                                              <button
+                                                onClick={() => handleDeleteTask(task.id, phase.id, task.title)}
+                                                disabled={deletingTaskId === task.id}
+                                                className="p-2 rounded-xl bg-surface border border-[#E0D9CC] text-[#991B1B] hover:bg-[#FDE8E8] min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center cursor-pointer shrink-0 disabled:opacity-60 disabled:cursor-not-allowed"
+                                                title="Delete task"
+                                              >
+                                                {deletingTaskId === task.id ? (
+                                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                                ) : (
+                                                  <Trash2 className="w-4 h-4" />
+                                                )}
+                                              </button>
+                                            )}
+
+                                            <button
+                                              onClick={() =>
+                                                setExpandedTasks((prev) => ({
+                                                  ...prev,
+                                                  [task.id]: !prev[task.id],
+                                                }))
+                                              }
+                                              className="p-2 rounded-xl bg-surface border border-[#E0D9CC] text-muted hover:bg-surface-subtle min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center cursor-pointer shrink-0"
+                                              title="Expand quality checks and details"
+                                            >
+                                              {isExpanded ? (
+                                                <ChevronUp className="w-4 h-4" />
+                                              ) : (
+                                                <ChevronDown className="w-4 h-4" />
+                                              )}
+                                            </button>
+                                          </div>
                                         </div>
-                                      );
-                                    })}
-                                  </div>
 
-                                  {/* Quick add QC */}
-                                  {canEditTask && (
-                                    <div className="pt-2 flex items-center gap-2">
-                                      <button
-                                        onClick={() => {
-                                          const label = window.prompt('Enter quality verification item:');
-                                          if (label && label.trim()) {
-                                            const mandatory = window.confirm(
-                                              'Is this check MANDATORY for task completion?'
-                                            );
-                                            handleAddQualityCheck(task.id, label.trim(), mandatory);
-                                          }
-                                        }}
-                                        className="text-xs font-semibold text-accent hover:text-brand-hover flex items-center gap-1"
-                                      >
-                                        <Plus className="w-3.5 h-3.5" /> Add Quality Check
-                                      </button>
-                                    </div>
-                                  )}
-                                </div>
+                                        {/* Task Expanded Details: Description, Quality Checks & Dependencies */}
+                                        {isExpanded && (
+                                          <div className="mt-3 pt-3 border-t border-line space-y-3 bg-surface-subtle p-3.5 rounded-xl">
+                                            <div className="p-3 rounded-lg bg-surface border border-line space-y-1.5">
+                                              <div className="flex items-center justify-between gap-2">
+                                                <span className="text-xs font-bold text-ink flex items-center gap-1.5">
+                                                  <FileText className="w-3.5 h-3.5 text-accent" />
+                                                  Description
+                                                </span>
+                                                {canEditTask && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => openEditTaskModal(task)}
+                                                    className="text-[11px] font-semibold text-accent hover:underline cursor-pointer"
+                                                  >
+                                                    Edit
+                                                  </button>
+                                                )}
+                                              </div>
+                                              {task.description ? (
+                                                <p className="text-xs text-ink whitespace-pre-wrap break-words leading-relaxed">
+                                                  {task.description}
+                                                </p>
+                                              ) : (
+                                                <p className="text-xs text-muted italic">No description added.</p>
+                                              )}
+                                            </div>
+
+                                            {task.riskFlagReason && (
+                                              <div className="text-xs text-[#B3261E] bg-[#FEE2E2] p-2 rounded-lg font-medium">
+                                                Risk note: {task.riskFlagReason}
+                                              </div>
+                                            )}
+
+                                            <div className="space-y-2">
+                                              <div className="flex items-center justify-between">
+                                                <span className="text-xs font-bold text-ink flex items-center gap-1.5">
+                                                  <ShieldCheck className="w-4 h-4 text-[#526E55]" />
+                                                  Quality Checks (Mandatory checks block completion)
+                                                </span>
+                                              </div>
+
+                                              <div className="space-y-1.5">
+                                                {task.qualityChecks?.map((qc) => {
+                                                  const isChecked = !!qc.checkedAt;
+                                                  return (
+                                                    <div
+                                                      key={qc.id}
+                                                      className="flex items-center justify-between p-2 rounded-lg bg-surface border border-[#EBE5D8] text-xs"
+                                                    >
+                                                      <label className="flex items-center gap-2 cursor-pointer select-none">
+                                                        <input
+                                                          type="checkbox"
+                                                          checked={isChecked}
+                                                          onChange={() => handleToggleQualityCheck(qc.id)}
+                                                          className="w-4 h-4 rounded text-accent accent-accent cursor-pointer"
+                                                        />
+                                                        <span
+                                                          className={
+                                                            isChecked ? 'line-through text-muted' : 'text-ink'
+                                                          }
+                                                        >
+                                                          {qc.label}
+                                                        </span>
+                                                        {qc.mandatory && (
+                                                          <span className="text-[10px] font-bold text-[#B3261E] bg-[#FDE8E8] px-1.5 py-0.2 rounded-md">
+                                                            Mandatory
+                                                          </span>
+                                                        )}
+                                                      </label>
+
+                                                      {isChecked && (
+                                                        <span className="text-[10px] text-[#526E55] italic">
+                                                          Verified by {qc.checker?.name || 'team'}
+                                                        </span>
+                                                      )}
+                                                    </div>
+                                                  );
+                                                })}
+                                              </div>
+
+                                              {/* Quick add QC */}
+                                              {canEditTask && (
+                                                <div className="pt-2 flex items-center gap-2">
+                                                  <button
+                                                    onClick={() => {
+                                                      const label = window.prompt('Enter quality verification item:');
+                                                      if (label && label.trim()) {
+                                                        const mandatory = window.confirm(
+                                                          'Is this check MANDATORY for task completion?'
+                                                        );
+                                                        handleAddQualityCheck(task.id, label.trim(), mandatory);
+                                                      }
+                                                    }}
+                                                    className="text-xs font-semibold text-accent hover:text-brand-hover flex items-center gap-1"
+                                                  >
+                                                    <Plus className="w-3.5 h-3.5" /> Add Quality Check
+                                                  </button>
+                                                </div>
+                                              )}
+                                            </div>
+                                          </div>
+                                        )}
+                                      </div>
+                                    );
+                                  })
+                                )}
                               </div>
                             )}
                           </div>
                         );
-                      })
-                    )}
+                      })}
+                    </>
+                  );
+                })()}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2: OVERVIEW & CHARTER */}
+          {activeTab === 'overview' && (
+            <div className="space-y-6">
+              <div className="p-6 rounded-3xl bg-surface border border-line space-y-4">
+                <h3 className="font-display text-xl font-bold text-ink flex items-center gap-2">
+                  <FileText className="w-5 h-5 text-accent" />
+                  Project Charter &amp; Governance
+                </h3>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div className="p-3 rounded-xl bg-surface-subtle space-y-1">
+                    <span className="text-muted uppercase font-bold text-[10px]">Project Goal</span>
+                    <p className="text-sm font-medium text-ink">{project.goal}</p>
                   </div>
-                  )}
-                </div>
-                );
-              })}
-                </>
-              );
-            })()}
-          </div>
-        </div>
-      )}
 
-      {/* TAB 2: OVERVIEW & CHARTER */}
-      {activeTab === 'overview' && (
-        <div className="space-y-6">
-          <div className="p-6 rounded-3xl bg-surface border border-line space-y-4">
-            <h3 className="font-display text-xl font-bold text-ink flex items-center gap-2">
-              <FileText className="w-5 h-5 text-accent" />
-              Project Charter &amp; Governance
-            </h3>
+                  <div className="p-3 rounded-xl bg-surface-subtle space-y-1">
+                    <span className="text-muted uppercase font-bold text-[10px]">Client</span>
+                    <p className="text-sm font-medium text-ink">{project.sponsor}</p>
+                  </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-              <div className="p-3 rounded-xl bg-surface-subtle space-y-1">
-                <span className="text-muted uppercase font-bold text-[10px]">Project Goal</span>
-                <p className="text-sm font-medium text-ink">{project.goal}</p>
-              </div>
-
-              <div className="p-3 rounded-xl bg-surface-subtle space-y-1">
-                <span className="text-muted uppercase font-bold text-[10px]">Client</span>
-                <p className="text-sm font-medium text-ink">{project.sponsor}</p>
-              </div>
-
-              <div className="p-3 rounded-xl bg-surface-subtle flex items-center justify-between gap-3 flex-wrap">
-                <div className="space-y-1 min-w-0">
-                  <span className="text-muted uppercase font-bold text-[10px]">Project Owner</span>
-                  <p className="text-sm font-medium text-ink truncate">
-                    {project.owner?.name} ({project.owner?.email})
-                  </p>
-                </div>
-                {canTransferOwnership && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTransferError(null);
-                      setTransferNewOwnerId('');
-                      setShowTransferOwnershipModal(true);
-                    }}
-                    className="group inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold
+                  <div className="p-3 rounded-xl bg-surface-subtle flex items-center justify-between gap-3 flex-wrap">
+                    <div className="space-y-1 min-w-0">
+                      <span className="text-muted uppercase font-bold text-[10px]">Project Owner</span>
+                      <p className="text-sm font-medium text-ink truncate">
+                        {project.owner?.name} ({project.owner?.email})
+                      </p>
+                    </div>
+                    {canTransferOwnership && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTransferError(null);
+                          setTransferNewOwnerId('');
+                          setShowTransferOwnershipModal(true);
+                        }}
+                        className="group inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold
                      bg-brand text-accent border border-accent-border
                      hover:bg-brand-hover-soft hover:border-accent                  hover:text-white
                      shadow-sm hover:shadow-md
                      transition-all duration-200 ease-in-out
                      cursor-pointer shrink-0 active:scale-[0.97]"
-                  >
-                    <UserCheck className="w-4 h-4 transition-transform duration-200 group-hover:scale-110" />
-                    <span>Transfer Ownership</span>
-                  </button>
-                )}
-              </div>
-
-              <div className="p-3 rounded-xl bg-surface-subtle space-y-1">
-                <span className="text-muted uppercase font-bold text-[10px]">Team Size</span>
-                <p className="text-sm font-medium text-ink">
-                  {projectMembers.length} contributors ({projectMembers.filter((m) => m.isIntern).length} interns)
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Project Team & Intern Assignments */}
-          <div className="p-6 rounded-3xl bg-surface border border-line space-y-4">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div>
-                <h3 className="font-display text-lg font-bold text-ink flex items-center gap-2">
-                  <Users className="w-5 h-5 text-accent" />
-                  Project Team &amp; Intern Assignments ({projectMembers.length})
-                </h3>
-                <p className="text-xs text-muted mt-0.5">
-                  Authorized project contributors, designation badges, and active work assignments.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#F3E8FF] text-[#6B21A8] border border-[#E9D5FF]">
-                  {projectMembers.filter((m) => m.isIntern).length} Intern(s)
-                </span>
-                <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]">
-                  {projectMembers.filter((m) => !m.isIntern).length} Staff
-                </span>
-                {canAddMembers && (
-                  <button
-                    onClick={() => {
-                      setAddMemberError(null);
-                      setSelectedMemberIds([]);
-                      setMemberSearch('');
-                      setShowAddMemberModal(true);
-                    }}
-                    className="px-3 py-1 rounded-lg text-xs font-semibold text-white bg-brand hover:bg-brand-hover flex items-center gap-1 cursor-pointer transition-all active:scale-95 shadow-2xs"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Add Member
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {projectMembers.length === 0 ? (
-              <p className="text-xs text-muted italic">No members or assignees recorded for this project.</p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {projectMembers.map((member) => (
-                  <div
-                    key={member.id}
-                    className="p-3.5 rounded-2xl bg-surface-subtle border border-line flex items-start justify-between gap-2.5 shadow-2xs"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <img
-                        src={member.avatarUrl || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(member.name)}`}
-                        alt={member.name}
-                        className="w-8 h-8 rounded-full border border-white shadow-2xs shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-ink truncate">{member.name}</div>
-                        <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-                          <span
-                            className={`text-[9px] font-semibold px-2 py-0.5 rounded-full border ${member.isIntern
-                              ? 'bg-[#F3E8FF] text-[#6B21A8] border-[#E9D5FF]'
-                              : member.isExecutive || (member.roleRank !== undefined && member.roleRank <= 2)
-                                ? 'bg-[#EFF6FF] text-[#1E40AF] border-[#BFDBFE]'
-                                : 'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]'
-                              }`}
-                          >
-                            {member.roleName}
-                          </span>
-                          {canManage && member.id !== project?.ownerId ? (
-                            <SoftSelect
-                              disabled={updatingMemberRoleId === member.id}
-                              value={member.membershipType}
-                              onChange={(nextRole) => {
-                                if (nextRole !== member.membershipType) {
-                                  handleUpdateMemberRole(member.id, member.name, nextRole);
-                                }
-                              }}
-                              aria-label={`Edit ${member.name}'s project role`}
-                              className="[&>button]:px-2 [&>button]:py-0.5 [&>button]:text-[10px] [&>button]:rounded-lg [&>button]:gap-1"
-                              options={[
-                                { value: 'Member', label: 'Member' },
-                                { value: 'Lead', label: 'Lead' },
-                                { value: 'Contributor', label: 'Contributor' },
-                                { value: 'Reviewer', label: 'Reviewer' },
-                              ]}
-                            />
-                          ) : (
-                            <span className="text-[10px] text-muted">{member.membershipType}</span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0 flex items-center gap-2">
-                      <div>
-                        <div className="text-xs font-semibold text-ink">{member.taskCount} tasks</div>
-                        <div className="text-[10px] text-muted">
-                          {member.activeTaskCount} active
-                        </div>
-                      </div>
-                      {(() => {
-                        const isLeadershipMember =
-                          member.isExecutive ||
-                          (member.roleRank !== undefined && member.roleRank <= 2);
-
-                        // CTO and CEO should never be removable by a project owner or lower/peer role
-                        const canRemove =
-                          member.id !== project?.ownerId &&
-                          (isCEO || isUnrestricted
-                            ? true
-                            : isCTO || hasManagementRank || isActualProjectOwner
-                              ? !isLeadershipMember
-                              : false);
-
-                        if (!canRemove) return null;
-
-                        return (
-                          <button
-                            onClick={() => handleRemoveMember(member.id, member.name)}
-                            className="p-1 rounded-md text-muted hover:text-[#B3261E] hover:bg-[#FDE8E8] transition-colors cursor-pointer"
-                            title={`Remove ${member.name} from project`}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        );
-                      })()}
-                    </div>
+                      >
+                        <UserCheck className="w-4 h-4 transition-transform duration-200 group-hover:scale-110" />
+                        <span>Transfer Ownership</span>
+                      </button>
+                    )}
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
 
-          {/* Sub-Projects / Modules */}
-          <div className="p-6 rounded-3xl bg-surface border border-line space-y-4">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div>
-                <h3 className="font-display text-lg font-bold text-ink flex items-center gap-2">
-                  <ShieldCheck className="w-5 h-5 text-accent" />
-                  Sub-Projects / Modules ({subProjectsList.length})
-                </h3>
-                <p className="text-xs text-muted mt-0.5">
-                  Apps, dashboards, or services within this project for structured issue tracking.
-                </p>
+                  <div className="p-3 rounded-xl bg-surface-subtle space-y-1">
+                    <span className="text-muted uppercase font-bold text-[10px]">Team Size</span>
+                    <p className="text-sm font-medium text-ink">
+                      {projectMembers.length} contributors ({projectMembers.filter((m) => m.isIntern).length} interns)
+                    </p>
+                  </div>
+                </div>
               </div>
-              {canManage && (
-                <button
-                  type="button"
-                  onClick={openAddSubProject}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-brand hover:bg-brand-hover flex items-center gap-1 cursor-pointer transition-all active:scale-95 shadow-2xs"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Add Sub-Project
-                </button>
-              )}
-            </div>
 
-            {showSubProjectForm && canManage && (
-              <form
-                onSubmit={handleSaveSubProject}
-                className="p-4 rounded-2xl bg-surface-subtle border border-line space-y-3"
-              >
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-ink">
-                    {editingSubProject ? 'Edit Sub-Project' : 'New Sub-Project'}
-                  </h4>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowSubProjectForm(false);
-                      setEditingSubProject(null);
-                      setSpError(null);
-                    }}
-                    className="text-xs text-muted hover:text-ink cursor-pointer"
-                  >
-                    ✕
-                  </button>
+              {/* Project Team & Intern Assignments */}
+              <div className="p-6 rounded-3xl bg-surface border border-line space-y-4">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div>
+                    <h3 className="font-display text-lg font-bold text-ink flex items-center gap-2">
+                      <Users className="w-5 h-5 text-accent" />
+                      Project Team &amp; Intern Assignments ({projectMembers.length})
+                    </h3>
+                    <p className="text-xs text-muted mt-0.5">
+                      Authorized project contributors, designation badges, and active work assignments.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#F3E8FF] text-[#6B21A8] border border-[#E9D5FF]">
+                      {projectMembers.filter((m) => m.isIntern).length} Intern(s)
+                    </span>
+                    <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]">
+                      {projectMembers.filter((m) => !m.isIntern).length} Staff
+                    </span>
+                    {canAddMembers && (
+                      <button
+                        onClick={() => {
+                          setAddMemberError(null);
+                          setSelectedMemberIds([]);
+                          setMemberSearch('');
+                          setShowAddMemberModal(true);
+                        }}
+                        className="px-3 py-1 rounded-lg text-xs font-semibold text-white bg-brand hover:bg-brand-hover flex items-center gap-1 cursor-pointer transition-all active:scale-95 shadow-2xs"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Add Member
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                {spError && (
-                  <div className="p-2.5 rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-xs text-[#991B1B] flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span>{spError}</span>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <input
-                    type="text"
-                    required
-                    maxLength={100}
-                    value={spName}
-                    onChange={(e) => setSpName(e.target.value)}
-                    placeholder="Sub-project name (e.g., Mobile App)"
-                    className="sm:col-span-2 px-3 py-2 rounded-xl border border-line-strong bg-surface text-xs text-ink focus:outline-hidden focus:border-accent"
-                  />
-                  <SoftSelect
-                    value={spType}
-                    onChange={(val) => setSpType(val as SubProjectType)}
-                    className="w-full [&>button]:py-2 [&>button]:text-xs"
-                    options={[
-                      { value: 'APP', label: 'App' },
-                      { value: 'DASHBOARD', label: 'Dashboard' },
-                      { value: 'WEB', label: 'Web' },
-                      { value: 'API', label: 'API' },
-                      { value: 'OTHER', label: 'Other' },
-                    ]}
-                  />
-                </div>
-
-                <input
-                  type="text"
-                  maxLength={300}
-                  value={spDescription}
-                  onChange={(e) => setSpDescription(e.target.value)}
-                  placeholder="Optional short description..."
-                  className="w-full px-3 py-2 rounded-xl border border-line-strong bg-surface text-xs text-ink focus:outline-hidden focus:border-accent"
-                />
-
-                <div className="flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    disabled={spSubmitting}
-                    onClick={() => {
-                      setShowSubProjectForm(false);
-                      setEditingSubProject(null);
-                      setSpError(null);
-                    }}
-                    className="px-3 py-1.5 rounded-xl border border-line-strong bg-surface text-xs font-semibold text-muted hover:bg-surface-subtle cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={spSubmitting}
-                    className="px-4 py-1.5 rounded-xl bg-brand hover:bg-brand-hover text-white text-xs font-semibold cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
-                  >
-                    {spSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    {spSubmitting ? 'Saving...' : editingSubProject ? 'Save Changes' : 'Create Sub-Project'}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {subProjectsList.length === 0 ? (
-              <p className="text-xs text-muted italic bg-surface-subtle p-4 rounded-2xl border border-dashed border-line-strong text-center">
-                No sub-projects added yet — add apps or dashboards to tag issues precisely
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {subProjectsList.map((sp) => {
-                  const typeLabel =
-                    sp.type === 'APP'
-                      ? 'App'
-                      : sp.type === 'DASHBOARD'
-                        ? 'Dashboard'
-                        : sp.type === 'WEB'
-                          ? 'Web'
-                          : sp.type === 'API'
-                            ? 'API'
-                            : 'Other';
-                  const issueCount = sp._count?.issues ?? 0;
-                  return (
-                    <div
-                      key={sp.id}
-                      className="p-3.5 rounded-2xl bg-surface-subtle border border-line flex flex-col justify-between gap-2.5 shadow-2xs"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="text-xs font-bold text-ink truncate">{sp.name}</span>
-                          <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-accent-soft text-accent border border-accent-border">
-                            {typeLabel}
-                          </span>
-                        </div>
-                        {sp.description && (
-                          <p className="text-[11px] text-muted line-clamp-2">{sp.description}</p>
-                        )}
-                      </div>
-
-                      <div className="pt-2 border-t border-line flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-medium text-muted">
-                          {issueCount} {issueCount === 1 ? 'issue' : 'issues'}
-                        </span>
-                        {canManage && (
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => openEditSubProject(sp)}
-                              className="p-1.5 rounded-lg text-muted hover:text-accent hover:bg-surface transition-colors cursor-pointer"
-                              title={`Edit ${sp.name}`}
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setDeleteSubProjectError(null);
-                                setDeleteSubProjectTarget(sp);
-                              }}
-                              className="p-1.5 rounded-lg text-[#991B1B] hover:bg-[#FEE2E2] transition-colors cursor-pointer"
-                              title={`Delete ${sp.name}`}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Status Override History */}
-          {project.statusLogs && project.statusLogs.length > 0 && (
-            <div className="p-6 rounded-3xl bg-surface border border-line space-y-3">
-              <h4 className="font-display text-base font-bold text-ink flex items-center gap-2">
-                <History className="w-4 h-4 text-accent" />
-                Status Override Audit Trail
-              </h4>
-              <div className="divide-y divide-line">
-                {project.statusLogs.map((log) => (
-                  <div key={log.id} className="py-2.5 text-xs space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-ink">
-                        Changed to {log.toStatus} (from {log.fromStatus})
-                      </span>
-                      <span className="text-muted">
-                        {new Date(log.createdAt).toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </span>
-                    </div>
-                    <p className="text-muted">Reason: "{log.reason}"</p>
-                    <span className="text-[10px] text-muted">Overridden by {log.user.name}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Change Log Entries */}
-          {project.changeLogs && project.changeLogs.length > 0 && (
-            <div className="p-6 rounded-3xl bg-surface border border-line space-y-3">
-              <h4 className="font-display text-base font-bold text-ink">Project Change Log</h4>
-              <div className="space-y-2 text-xs">
-                {project.changeLogs.map((entry) => (
-                  <div key={entry.id} className="p-2.5 rounded-xl bg-[#FAF8F2] border border-line">
-                    <div className="flex items-center justify-between font-semibold text-ink">
-                      <span>{entry.action}</span>
-                      <span className="text-[10px] text-muted">{entry.changedBy}</span>
-                    </div>
-                    <p className="text-muted mt-0.5">{entry.details}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 3: ISSUES */}
-      {activeTab === 'issues' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <h3 className="font-display text-lg font-bold text-ink">
-              Issues Log ({project.issues.length})
-            </h3>
-            <div className="flex items-center gap-2 flex-wrap">
-              {selectedIssueIds.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedIssueIds([])}
-                  className="px-2.5 py-2 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-surface-hover border border-line transition-colors cursor-pointer min-h-[44px]"
-                >
-                  Clear ({selectedIssueIds.length})
-                </button>
-              )}
-              <button
-                id="project-export-issues-btn"
-                type="button"
-                onClick={handleExportProjectIssues}
-                disabled={isExportingIssues || project.issues.length === 0}
-                className={`px-3.5 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${
-                  selectedIssueIds.length > 0
-                    ? 'bg-accent-soft border-brand/50 text-brand hover:bg-surface-hover'
-                    : 'bg-surface-subtle hover:bg-surface-hover border-line text-ink'
-                }`}
-                title={
-                  selectedIssueIds.length > 0
-                    ? `Export ${selectedIssueIds.length} selected issue(s) to Excel (.xlsx)`
-                    : "Export this project's filtered issues to Excel (.xlsx)"
-                }
-              >
-                {isExportingIssues ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                {projectMembers.length === 0 ? (
+                  <p className="text-xs text-muted italic">No members or assignees recorded for this project.</p>
                 ) : (
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {projectMembers.map((member) => (
+                      <div
+                        key={member.id}
+                        className="p-3.5 rounded-2xl bg-surface-subtle border border-line flex items-start justify-between gap-2.5 shadow-2xs"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <img
+                            src={member.avatarUrl || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(member.name)}`}
+                            alt={member.name}
+                            className="w-8 h-8 rounded-full border border-white shadow-2xs shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-ink truncate">{member.name}</div>
+                            <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                              <span
+                                className={`text-[9px] font-semibold px-2 py-0.5 rounded-full border ${member.isIntern
+                                  ? 'bg-[#F3E8FF] text-[#6B21A8] border-[#E9D5FF]'
+                                  : member.isExecutive || (member.roleRank !== undefined && member.roleRank <= 2)
+                                    ? 'bg-[#EFF6FF] text-[#1E40AF] border-[#BFDBFE]'
+                                    : 'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]'
+                                  }`}
+                              >
+                                {member.roleName}
+                              </span>
+                              {canManage && member.id !== project?.ownerId ? (
+                                <SoftSelect
+                                  disabled={updatingMemberRoleId === member.id}
+                                  value={member.membershipType}
+                                  onChange={(nextRole) => {
+                                    if (nextRole !== member.membershipType) {
+                                      handleUpdateMemberRole(member.id, member.name, nextRole);
+                                    }
+                                  }}
+                                  aria-label={`Edit ${member.name}'s project role`}
+                                  className="[&>button]:px-2 [&>button]:py-0.5 [&>button]:text-[10px] [&>button]:rounded-lg [&>button]:gap-1"
+                                  options={[
+                                    { value: 'Member', label: 'Member' },
+                                    { value: 'Lead', label: 'Lead' },
+                                    { value: 'Contributor', label: 'Contributor' },
+                                    { value: 'Reviewer', label: 'Reviewer' },
+                                  ]}
+                                />
+                              ) : (
+                                <span className="text-[10px] text-muted">{member.membershipType}</span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0 flex items-center gap-2">
+                          <div>
+                            <div className="text-xs font-semibold text-ink">{member.taskCount} tasks</div>
+                            <div className="text-[10px] text-muted">
+                              {member.activeTaskCount} active
+                            </div>
+                          </div>
+                          {(() => {
+                            const isLeadershipMember =
+                              member.isExecutive ||
+                              (member.roleRank !== undefined && member.roleRank <= 2);
+
+                            // CTO and CEO should never be removable by a project owner or lower/peer role
+                            const canRemove =
+                              member.id !== project?.ownerId &&
+                              (isCEO || isUnrestricted
+                                ? true
+                                : isCTO || hasManagementRank || isActualProjectOwner
+                                  ? !isLeadershipMember
+                                  : false);
+
+                            if (!canRemove) return null;
+
+                            return (
+                              <button
+                                onClick={() => handleRemoveMember(member.id, member.name)}
+                                className="p-1 rounded-md text-muted hover:text-[#B3261E] hover:bg-[#FDE8E8] transition-colors cursor-pointer"
+                                title={`Remove ${member.name} from project`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            );
+                          })()}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 )}
-                <span className="hidden sm:inline">
-                  {isExportingIssues
-                    ? 'Exporting...'
-                    : selectedIssueIds.length > 0
-                      ? `Export Selected (${selectedIssueIds.length})`
-                      : 'Export Issues'}
-                </span>
-                <span className="sm:hidden">
-                  {isExportingIssues
-                    ? '...'
-                    : selectedIssueIds.length > 0
-                      ? `Export (${selectedIssueIds.length})`
-                      : 'Export'}
-                </span>
-              </button>
-              <button
-                id="raise-issue-btn"
-                onClick={() => {
-                  setEditingIssueItem(null);
-                  setShowNewIssueModal(true);
-                }}
-                className="px-3.5 py-2 rounded-lg bg-brand hover:bg-brand-hover text-[var(--theme-on-brand)] text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer min-h-[44px]"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Raise Issue
-              </button>
-            </div>
-          </div>
+              </div>
 
-          <div className="text-xs text-muted">
-            An issue is something that has already occurred. Critical issues trigger leadership alerts
-            and force project status to Off Track.
-          </div>
-
-          {(() => {
-            const today = getLocalTodayString();
-            const uniqueIssueRaisers = Array.from(
-              new Map(
-                project.issues
-                  .filter((iss) => Boolean(iss.raisedBy))
-                  .map((iss) => [iss.raisedBy, { id: iss.raisedBy, name: iss.raiser?.name || 'Unknown' }])
-              ).values()
-            );
-
-            const hasActiveIssueFilters =
-              issueSubProjectFilter !== 'ALL' ||
-              issueStateFilter !== 'ALL' ||
-              issueSeverityFilter !== 'ALL' ||
-              issueRaisedByFilter !== 'ALL' ||
-              issueAssignedToMe ||
-              issueDatePreset !== 'ALL' ||
-              Boolean(issueCustomDate);
-
-            const filteredIssues = project.issues.filter((issue) => {
-              if (issueSubProjectFilter === 'MAIN') {
-                if (issue.subProjectId != null) return false;
-              } else if (issueSubProjectFilter !== 'ALL' && issue.subProjectId !== issueSubProjectFilter) {
-                return false;
-              }
-              if (issueRaisedByFilter !== 'ALL' && issue.raisedBy !== issueRaisedByFilter) {
-                return false;
-              }
-              if (issueAssignedToMe && issue.assigneeId !== currentUser?.id) {
-                return false;
-              }
-              if (issueStateFilter === 'OPEN' && (issue.state === 'Closed' || issue.state === 'Pending Verification')) {
-                return false;
-              }
-              if (issueStateFilter === 'PENDING_VERIFICATION' && issue.state !== 'Pending Verification') {
-                return false;
-              }
-              if (issueStateFilter === 'CLOSED' && issue.state !== 'Closed') {
-                return false;
-              }
-              if (issueSeverityFilter !== 'ALL' && issue.severity !== issueSeverityFilter) {
-                return false;
-              }
-              if (issueDatePreset === 'CUSTOM' && issueCustomDate) {
-                const raisedDay = toLocalDayString(issue.raisedAt || (issue as any).createdAt);
-                if (raisedDay !== issueCustomDate) return false;
-              } else if (issueDatePreset !== 'ALL' && issueDatePreset !== 'CUSTOM') {
-                const raisedDay = toLocalDayString(issue.raisedAt || (issue as any).createdAt);
-                if (!raisedDay) return false;
-                if (issueDatePreset === 'TODAY' && raisedDay !== today) return false;
-                if (issueDatePreset === 'WEEK' && (raisedDay < addDaysToDayString(today, -6) || raisedDay > today)) {
-                  return false;
-                }
-                if (issueDatePreset === 'MONTH' && (raisedDay < addDaysToDayString(today, -29) || raisedDay > today)) {
-                  return false;
-                }
-              }
-              if (issueSearch.trim()) {
-                const q = issueSearch.trim().toLowerCase();
-                const titleMatch = issue.title.toLowerCase().includes(q);
-                const detailMatch = (issue.detail || '').toLowerCase().includes(q);
-                const assigneeMatch = (issue.assignee?.name || '').toLowerCase().includes(q);
-                if (!titleMatch && !detailMatch && !assigneeMatch) return false;
-              }
-              return true;
-            });
-
-            const activeIssueFilterCount =
-              (issueSubProjectFilter !== 'ALL' ? 1 : 0) +
-              (issueStateFilter !== 'ALL' ? 1 : 0) +
-              (issueSeverityFilter !== 'ALL' ? 1 : 0) +
-              (issueRaisedByFilter !== 'ALL' ? 1 : 0) +
-              (issueAssignedToMe ? 1 : 0) +
-              (issueDatePreset !== 'ALL' || Boolean(issueCustomDate) ? 1 : 0) +
-              (issueSearch.trim() ? 1 : 0);
-
-            const resetIssueFilters = () => {
-              setIssueSubProjectFilter('ALL');
-              setIssueStateFilter('ALL');
-              setIssueSeverityFilter('ALL');
-              setIssueRaisedByFilter('ALL');
-              setIssueAssignedToMe(false);
-              setIssueDatePreset('ALL');
-              setIssueCustomDate('');
-              setIssueSearch('');
-              setShowMobileIssueFilters(false);
-            };
-
-            return (
-              <>
-                {/* Mobile Issues Compact Toolbar (< md) */}
-                <div ref={mobileIssueFilterRef} className="md:hidden relative space-y-2">
-                  <div className="bg-surface border border-line rounded-xl p-2 flex items-center gap-2">
-                    <div className="relative flex-1 min-w-0">
-                      <Search className="w-3.5 h-3.5 text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="text"
-                        value={issueSearch}
-                        onChange={(e) => setIssueSearch(e.target.value)}
-                        placeholder="Search issues..."
-                        className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-line bg-surface-subtle text-xs text-ink placeholder:text-muted min-h-[36px] focus:outline-hidden focus:border-accent"
-                      />
-                      {issueSearch && (
-                        <button
-                          type="button"
-                          onClick={() => setIssueSearch('')}
-                          aria-label="Clear issue search"
-                          className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-ink cursor-pointer"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
+              {/* Sub-Projects / Modules */}
+              <div className="p-6 rounded-3xl bg-surface border border-line space-y-4">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div>
+                    <h3 className="font-display text-lg font-bold text-ink flex items-center gap-2">
+                      <ShieldCheck className="w-5 h-5 text-accent" />
+                      Sub-Projects / Modules ({subProjectsList.length})
+                    </h3>
+                    <p className="text-xs text-muted mt-0.5">
+                      Apps, dashboards, or services within this project for structured issue tracking.
+                    </p>
+                  </div>
+                  {canManage && (
                     <button
                       type="button"
-                      onClick={() => setShowMobileIssueFilters((prev) => !prev)}
-                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 min-h-[36px] shrink-0 cursor-pointer transition-colors ${
-                        activeIssueFilterCount > 0
-                          ? 'bg-accent-soft text-accent border-accent/30'
-                          : 'bg-surface border-line text-ink hover:bg-surface-hover'
-                      }`}
+                      onClick={openAddSubProject}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-brand hover:bg-brand-hover flex items-center gap-1 cursor-pointer transition-all active:scale-95 shadow-2xs"
                     >
-                      <SlidersHorizontal className="w-3.5 h-3.5" />
-                      <span>Filters{activeIssueFilterCount > 0 ? ` (${activeIssueFilterCount})` : ''}</span>
+                      <Plus className="w-3.5 h-3.5" /> Add Sub-Project
                     </button>
-                  </div>
+                  )}
+                </div>
 
-                  {showMobileIssueFilters && (
-                    <div className="absolute right-0 left-0 mt-1 z-30 bg-surface border border-line rounded-xl shadow-xl p-3 space-y-2.5">
-                      <div>
-                        <span className="block text-[11px] font-semibold text-muted uppercase tracking-wider mb-1">Status</span>
+                {showSubProjectForm && canManage && (
+                  <form
+                    onSubmit={handleSaveSubProject}
+                    className="p-4 rounded-2xl bg-surface-subtle border border-line space-y-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-bold text-ink">
+                        {editingSubProject ? 'Edit Sub-Project' : 'New Sub-Project'}
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowSubProjectForm(false);
+                          setEditingSubProject(null);
+                          setSpError(null);
+                        }}
+                        className="text-xs text-muted hover:text-ink cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </div>
+
+                    {spError && (
+                      <div className="p-2.5 rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-xs text-[#991B1B] flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>{spError}</span>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <input
+                        type="text"
+                        required
+                        maxLength={100}
+                        value={spName}
+                        onChange={(e) => setSpName(e.target.value)}
+                        placeholder="Sub-project name (e.g., Mobile App)"
+                        className="sm:col-span-2 px-3 py-2 rounded-xl border border-line-strong bg-surface text-xs text-ink focus:outline-hidden focus:border-accent"
+                      />
+                      <SoftSelect
+                        value={spType}
+                        onChange={(val) => setSpType(val as SubProjectType)}
+                        className="w-full [&>button]:py-2 [&>button]:text-xs"
+                        options={[
+                          { value: 'APP', label: 'App' },
+                          { value: 'DASHBOARD', label: 'Dashboard' },
+                          { value: 'WEB', label: 'Web' },
+                          { value: 'API', label: 'API' },
+                          { value: 'OTHER', label: 'Other' },
+                        ]}
+                      />
+                    </div>
+
+                    <input
+                      type="text"
+                      maxLength={300}
+                      value={spDescription}
+                      onChange={(e) => setSpDescription(e.target.value)}
+                      placeholder="Optional short description..."
+                      className="w-full px-3 py-2 rounded-xl border border-line-strong bg-surface text-xs text-ink focus:outline-hidden focus:border-accent"
+                    />
+
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={spSubmitting}
+                        onClick={() => {
+                          setShowSubProjectForm(false);
+                          setEditingSubProject(null);
+                          setSpError(null);
+                        }}
+                        className="px-3 py-1.5 rounded-xl border border-line-strong bg-surface text-xs font-semibold text-muted hover:bg-surface-subtle cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={spSubmitting}
+                        className="px-4 py-1.5 rounded-xl bg-brand hover:bg-brand-hover text-white text-xs font-semibold cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                      >
+                        {spSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        {spSubmitting ? 'Saving...' : editingSubProject ? 'Save Changes' : 'Create Sub-Project'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {subProjectsList.length === 0 ? (
+                  <p className="text-xs text-muted italic bg-surface-subtle p-4 rounded-2xl border border-dashed border-line-strong text-center">
+                    No sub-projects added yet — add apps or dashboards to tag issues precisely
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {subProjectsList.map((sp) => {
+                      const typeLabel =
+                        sp.type === 'APP'
+                          ? 'App'
+                          : sp.type === 'DASHBOARD'
+                            ? 'Dashboard'
+                            : sp.type === 'WEB'
+                              ? 'Web'
+                              : sp.type === 'API'
+                                ? 'API'
+                                : 'Other';
+                      const issueCount = sp._count?.issues ?? 0;
+                      return (
+                        <div
+                          key={sp.id}
+                          className="p-3.5 rounded-2xl bg-surface-subtle border border-line flex flex-col justify-between gap-2.5 shadow-2xs"
+                        >
+                          <div className="space-y-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="text-xs font-bold text-ink truncate">{sp.name}</span>
+                              <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-accent-soft text-accent border border-accent-border">
+                                {typeLabel}
+                              </span>
+                            </div>
+                            {sp.description && (
+                              <p className="text-[11px] text-muted line-clamp-2">{sp.description}</p>
+                            )}
+                          </div>
+
+                          <div className="pt-2 border-t border-line flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium text-muted">
+                              {issueCount} {issueCount === 1 ? 'issue' : 'issues'}
+                            </span>
+                            {canManage && (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditSubProject(sp)}
+                                  className="p-1.5 rounded-lg text-muted hover:text-accent hover:bg-surface transition-colors cursor-pointer"
+                                  title={`Edit ${sp.name}`}
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDeleteSubProjectError(null);
+                                    setDeleteSubProjectTarget(sp);
+                                  }}
+                                  className="p-1.5 rounded-lg text-[#991B1B] hover:bg-[#FEE2E2] transition-colors cursor-pointer"
+                                  title={`Delete ${sp.name}`}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Status Override History */}
+              {project.statusLogs && project.statusLogs.length > 0 && (
+                <div className="p-6 rounded-3xl bg-surface border border-line space-y-3">
+                  <h4 className="font-display text-base font-bold text-ink flex items-center gap-2">
+                    <History className="w-4 h-4 text-accent" />
+                    Status Override Audit Trail
+                  </h4>
+                  <div className="divide-y divide-line">
+                    {project.statusLogs.map((log) => (
+                      <div key={log.id} className="py-2.5 text-xs space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-ink">
+                            Changed to {log.toStatus} (from {log.fromStatus})
+                          </span>
+                          <span className="text-muted">
+                            {new Date(log.createdAt).toLocaleDateString('en-US', {
+                              month: 'short',
+                              day: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                        </div>
+                        <p className="text-muted">Reason: "{log.reason}"</p>
+                        <span className="text-[10px] text-muted">Overridden by {log.user.name}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Change Log Entries */}
+              {project.changeLogs && project.changeLogs.length > 0 && (
+                <div className="p-6 rounded-3xl bg-surface border border-line space-y-3">
+                  <h4 className="font-display text-base font-bold text-ink">Project Change Log</h4>
+                  <div className="space-y-2 text-xs">
+                    {project.changeLogs.map((entry) => (
+                      <div key={entry.id} className="p-2.5 rounded-xl bg-[#FAF8F2] border border-line">
+                        <div className="flex items-center justify-between font-semibold text-ink">
+                          <span>{entry.action}</span>
+                          <span className="text-[10px] text-muted">{entry.changedBy}</span>
+                        </div>
+                        <p className="text-muted mt-0.5">{entry.details}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 3: ISSUES */}
+          {activeTab === 'issues' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <h3 className="font-display text-lg font-bold text-ink">
+                  Issues Log ({project.issues.length})
+                </h3>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {selectedIssueIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedIssueIds([])}
+                      className="px-2.5 py-2 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-surface-hover border border-line transition-colors cursor-pointer min-h-[44px]"
+                    >
+                      Clear ({selectedIssueIds.length})
+                    </button>
+                  )}
+                  <button
+                    id="project-export-issues-btn"
+                    type="button"
+                    onClick={handleExportProjectIssues}
+                    disabled={isExportingIssues || project.issues.length === 0}
+                    className={`px-3.5 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${selectedIssueIds.length > 0
+                        ? 'bg-accent-soft border-brand/50 text-brand hover:bg-surface-hover'
+                        : 'bg-surface-subtle hover:bg-surface-hover border-line text-ink'
+                      }`}
+                    title={
+                      selectedIssueIds.length > 0
+                        ? `Export ${selectedIssueIds.length} selected issue(s) to Excel (.xlsx)`
+                        : "Export this project's filtered issues to Excel (.xlsx)"
+                    }
+                  >
+                    {isExportingIssues ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    )}
+                    <span className="hidden sm:inline">
+                      {isExportingIssues
+                        ? 'Exporting...'
+                        : selectedIssueIds.length > 0
+                          ? `Export Selected (${selectedIssueIds.length})`
+                          : 'Export Issues'}
+                    </span>
+                    <span className="sm:hidden">
+                      {isExportingIssues
+                        ? '...'
+                        : selectedIssueIds.length > 0
+                          ? `Export (${selectedIssueIds.length})`
+                          : 'Export'}
+                    </span>
+                  </button>
+                  <button
+                    id="raise-issue-btn"
+                    onClick={() => {
+                      setEditingIssueItem(null);
+                      setShowNewIssueModal(true);
+                    }}
+                    className="px-3.5 py-2 rounded-lg bg-brand hover:bg-brand-hover text-[var(--theme-on-brand)] text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer min-h-[44px]"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Raise Issue
+                  </button>
+                </div>
+              </div>
+
+              <div className="text-xs text-muted">
+                An issue is something that has already occurred. Critical issues trigger leadership alerts
+                and force project status to Off Track.
+              </div>
+
+              {(() => {
+                const today = getLocalTodayString();
+                const uniqueIssueRaisers = Array.from(
+                  new Map(
+                    project.issues
+                      .filter((iss) => Boolean(iss.raisedBy))
+                      .map((iss) => [iss.raisedBy, { id: iss.raisedBy, name: iss.raiser?.name || 'Unknown' }])
+                  ).values()
+                );
+
+                const hasActiveIssueFilters =
+                  issueSubProjectFilter !== 'ALL' ||
+                  issueStateFilter !== 'ALL' ||
+                  issueSeverityFilter !== 'ALL' ||
+                  issueRaisedByFilter !== 'ALL' ||
+                  issueAssignedToMe ||
+                  issueDatePreset !== 'ALL' ||
+                  Boolean(issueCustomDate);
+
+                const filteredIssues = project.issues.filter((issue) => {
+                  if (issueSubProjectFilter === 'MAIN') {
+                    if (issue.subProjectId != null) return false;
+                  } else if (issueSubProjectFilter !== 'ALL' && issue.subProjectId !== issueSubProjectFilter) {
+                    return false;
+                  }
+                  if (issueRaisedByFilter !== 'ALL' && issue.raisedBy !== issueRaisedByFilter) {
+                    return false;
+                  }
+                  if (issueAssignedToMe && issue.assigneeId !== currentUser?.id) {
+                    return false;
+                  }
+                  if (issueStateFilter === 'OPEN' && (issue.state === 'Closed' || issue.state === 'Pending Verification')) {
+                    return false;
+                  }
+                  if (issueStateFilter === 'PENDING_VERIFICATION' && issue.state !== 'Pending Verification') {
+                    return false;
+                  }
+                  if (issueStateFilter === 'CLOSED' && issue.state !== 'Closed') {
+                    return false;
+                  }
+                  if (issueSeverityFilter !== 'ALL' && issue.severity !== issueSeverityFilter) {
+                    return false;
+                  }
+                  if (issueDatePreset === 'CUSTOM' && issueCustomDate) {
+                    const raisedDay = toLocalDayString(issue.raisedAt || (issue as any).createdAt);
+                    if (raisedDay !== issueCustomDate) return false;
+                  } else if (issueDatePreset !== 'ALL' && issueDatePreset !== 'CUSTOM') {
+                    const raisedDay = toLocalDayString(issue.raisedAt || (issue as any).createdAt);
+                    if (!raisedDay) return false;
+                    if (issueDatePreset === 'TODAY' && raisedDay !== today) return false;
+                    if (issueDatePreset === 'WEEK' && (raisedDay < addDaysToDayString(today, -6) || raisedDay > today)) {
+                      return false;
+                    }
+                    if (issueDatePreset === 'MONTH' && (raisedDay < addDaysToDayString(today, -29) || raisedDay > today)) {
+                      return false;
+                    }
+                  }
+                  if (issueSearch.trim()) {
+                    const q = issueSearch.trim().toLowerCase();
+                    const titleMatch = issue.title.toLowerCase().includes(q);
+                    const detailMatch = (issue.detail || '').toLowerCase().includes(q);
+                    const assigneeMatch = (issue.assignee?.name || '').toLowerCase().includes(q);
+                    if (!titleMatch && !detailMatch && !assigneeMatch) return false;
+                  }
+                  return true;
+                });
+
+                const activeIssueFilterCount =
+                  (issueSubProjectFilter !== 'ALL' ? 1 : 0) +
+                  (issueStateFilter !== 'ALL' ? 1 : 0) +
+                  (issueSeverityFilter !== 'ALL' ? 1 : 0) +
+                  (issueRaisedByFilter !== 'ALL' ? 1 : 0) +
+                  (issueAssignedToMe ? 1 : 0) +
+                  (issueDatePreset !== 'ALL' || Boolean(issueCustomDate) ? 1 : 0) +
+                  (issueSearch.trim() ? 1 : 0);
+
+                const resetIssueFilters = () => {
+                  setIssueSubProjectFilter('ALL');
+                  setIssueStateFilter('ALL');
+                  setIssueSeverityFilter('ALL');
+                  setIssueRaisedByFilter('ALL');
+                  setIssueAssignedToMe(false);
+                  setIssueDatePreset('ALL');
+                  setIssueCustomDate('');
+                  setIssueSearch('');
+                  setShowMobileIssueFilters(false);
+                };
+
+                return (
+                  <>
+                    {/* Mobile Issues Compact Toolbar (< md) */}
+                    <div ref={mobileIssueFilterRef} className="md:hidden relative space-y-2">
+                      <div className="bg-surface border border-line rounded-xl p-2 flex items-center gap-2">
+                        <div className="relative flex-1 min-w-0">
+                          <Search className="w-3.5 h-3.5 text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="text"
+                            value={issueSearch}
+                            onChange={(e) => setIssueSearch(e.target.value)}
+                            placeholder="Search issues..."
+                            className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-line bg-surface-subtle text-xs text-ink placeholder:text-muted min-h-[36px] focus:outline-hidden focus:border-accent"
+                          />
+                          {issueSearch && (
+                            <button
+                              type="button"
+                              onClick={() => setIssueSearch('')}
+                              aria-label="Clear issue search"
+                              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-ink cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowMobileIssueFilters((prev) => !prev)}
+                          className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 min-h-[36px] shrink-0 cursor-pointer transition-colors ${activeIssueFilterCount > 0
+                              ? 'bg-accent-soft text-accent border-accent/30'
+                              : 'bg-surface border-line text-ink hover:bg-surface-hover'
+                            }`}
+                        >
+                          <SlidersHorizontal className="w-3.5 h-3.5" />
+                          <span>Filters{activeIssueFilterCount > 0 ? ` (${activeIssueFilterCount})` : ''}</span>
+                        </button>
+                      </div>
+
+                      {showMobileIssueFilters && (
+                        <div className="absolute right-0 left-0 mt-1 z-30 bg-surface border border-line rounded-xl shadow-xl p-3 space-y-2.5">
+                          <div>
+                            <span className="block text-[11px] font-semibold text-muted uppercase tracking-wider mb-1">Status</span>
+                            <SoftSelect
+                              value={issueStateFilter}
+                              onChange={(val) => setIssueStateFilter(val as any)}
+                              options={[
+                                { value: 'ALL', label: 'All Status' },
+                                { value: 'OPEN', label: 'Open' },
+                                { value: 'PENDING_VERIFICATION', label: 'Pending Verification' },
+                                { value: 'CLOSED', label: 'Closed' },
+                              ]}
+                            />
+                          </div>
+                          <div>
+                            <span className="block text-[11px] font-semibold text-muted uppercase tracking-wider mb-1">Severity</span>
+                            <SoftSelect
+                              value={issueSeverityFilter}
+                              onChange={(val) => setIssueSeverityFilter(val as any)}
+                              options={[
+                                { value: 'ALL', label: 'All Severities' },
+                                { value: 'Critical', label: 'Critical' },
+                                { value: 'Major', label: 'Major' },
+                                { value: 'Minor', label: 'Minor' },
+                              ]}
+                            />
+                          </div>
+                          <div>
+                            <span className="block text-[11px] font-semibold text-muted uppercase tracking-wider mb-1">Scope</span>
+                            <SoftSelect
+                              value={issueSubProjectFilter}
+                              onChange={(val) => setIssueSubProjectFilter(val)}
+                              options={[
+                                { value: 'ALL', label: 'All (Main + Sub-Projects)' },
+                                { value: 'MAIN', label: 'Main Project Only' },
+                                ...subProjectsList.map((sp) => ({
+                                  value: sp.id,
+                                  label: `${sp.name} (${sp.type})`,
+                                })),
+                              ]}
+                            />
+                          </div>
+                          <div>
+                            <span className="block text-[11px] font-semibold text-muted uppercase tracking-wider mb-1">Raised By</span>
+                            <SoftSelect
+                              value={issueRaisedByFilter}
+                              onChange={(val) => setIssueRaisedByFilter(val)}
+                              options={[
+                                { value: 'ALL', label: 'Raised By: All' },
+                                ...uniqueIssueRaisers.map((u) => ({ value: u.id, label: u.name })),
+                              ]}
+                            />
+                          </div>
+                          <div>
+                            <span className="block text-[11px] font-semibold text-muted uppercase tracking-wider mb-1">Date</span>
+                            <SoftSelect
+                              value={issueDatePreset}
+                              onChange={(val) => {
+                                const next = val as 'ALL' | 'TODAY' | 'WEEK' | 'MONTH' | 'CUSTOM';
+                                setIssueDatePreset(next);
+                                if (next !== 'CUSTOM') setIssueCustomDate('');
+                              }}
+                              options={[
+                                { value: 'ALL', label: 'All Dates' },
+                                { value: 'TODAY', label: 'Today' },
+                                { value: 'WEEK', label: 'Last 7d' },
+                                { value: 'MONTH', label: 'Last 30d' },
+                                { value: 'CUSTOM', label: 'Custom Date' },
+                              ]}
+                            />
+                            {issueDatePreset === 'CUSTOM' && (
+                              <input
+                                type="date"
+                                value={issueCustomDate}
+                                onChange={(e) => setIssueCustomDate(e.target.value)}
+                                aria-label="Filter issues by date"
+                                className="mt-1.5 w-full px-2.5 py-1.5 rounded-lg border border-line bg-surface-subtle text-xs text-ink min-h-[36px]"
+                              />
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-line">
+                            <button
+                              type="button"
+                              onClick={() => setIssueAssignedToMe((prev) => !prev)}
+                              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer border transition-colors ${issueAssignedToMe
+                                  ? 'bg-brand text-[var(--theme-on-brand)] border-brand'
+                                  : 'bg-surface-subtle hover:bg-surface-hover border-line text-ink'
+                                }`}
+                            >
+                              <UserCheck className="w-3.5 h-3.5" />
+                              <span>Assigned to Me</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={resetIssueFilters}
+                              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-accent bg-accent-soft cursor-pointer"
+                            >
+                              Reset Filters
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Desktop Issues Compact Dropdown Filter Bar (md+) */}
+                    <div className="hidden md:block bg-surface border border-line rounded-2xl p-2.5 space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {/* Search */}
+                        <div className="relative flex-1 min-w-[180px]">
+                          <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="text"
+                            value={issueSearch}
+                            onChange={(e) => setIssueSearch(e.target.value)}
+                            placeholder="Search issues..."
+                            className="w-full h-10 pl-8 pr-7 rounded-xl border border-line bg-surface-subtle text-xs text-ink placeholder:text-muted focus:outline-hidden focus:border-accent"
+                          />
+                          {issueSearch && (
+                            <button
+                              type="button"
+                              onClick={() => setIssueSearch('')}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Status Dropdown */}
                         <SoftSelect
                           value={issueStateFilter}
                           onChange={(val) => setIssueStateFilter(val as any)}
+                          aria-label="Filter by issue status"
+                          className="shrink-0 [&>button]:h-10 [&>button]:min-h-[40px] [&>button]:rounded-xl [&>button]:px-3 [&>button]:text-xs"
                           options={[
                             { value: 'ALL', label: 'All Status' },
                             { value: 'OPEN', label: 'Open' },
@@ -4467,12 +4613,13 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                             { value: 'CLOSED', label: 'Closed' },
                           ]}
                         />
-                      </div>
-                      <div>
-                        <span className="block text-[11px] font-semibold text-muted uppercase tracking-wider mb-1">Severity</span>
+
+                        {/* Severity Dropdown */}
                         <SoftSelect
                           value={issueSeverityFilter}
                           onChange={(val) => setIssueSeverityFilter(val as any)}
+                          aria-label="Filter by issue severity"
+                          className="shrink-0 [&>button]:h-10 [&>button]:min-h-[40px] [&>button]:rounded-xl [&>button]:px-3 [&>button]:text-xs"
                           options={[
                             { value: 'ALL', label: 'All Severities' },
                             { value: 'Critical', label: 'Critical' },
@@ -4480,12 +4627,13 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                             { value: 'Minor', label: 'Minor' },
                           ]}
                         />
-                      </div>
-                      <div>
-                        <span className="block text-[11px] font-semibold text-muted uppercase tracking-wider mb-1">Scope</span>
+
+                        {/* Scope Dropdown */}
                         <SoftSelect
                           value={issueSubProjectFilter}
                           onChange={(val) => setIssueSubProjectFilter(val)}
+                          aria-label="Filter by project scope"
+                          className="shrink-0 [&>button]:h-10 [&>button]:min-h-[40px] [&>button]:rounded-xl [&>button]:px-3 [&>button]:text-xs"
                           options={[
                             { value: 'ALL', label: 'All (Main + Sub-Projects)' },
                             { value: 'MAIN', label: 'Main Project Only' },
@@ -4495,20 +4643,20 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                             })),
                           ]}
                         />
-                      </div>
-                      <div>
-                        <span className="block text-[11px] font-semibold text-muted uppercase tracking-wider mb-1">Raised By</span>
+
+                        {/* Raised By Dropdown */}
                         <SoftSelect
                           value={issueRaisedByFilter}
                           onChange={(val) => setIssueRaisedByFilter(val)}
+                          aria-label="Filter by reporter"
+                          className="shrink-0 [&>button]:h-10 [&>button]:min-h-[40px] [&>button]:rounded-xl [&>button]:px-3 [&>button]:text-xs"
                           options={[
                             { value: 'ALL', label: 'Raised By: All' },
                             ...uniqueIssueRaisers.map((u) => ({ value: u.id, label: u.name })),
                           ]}
                         />
-                      </div>
-                      <div>
-                        <span className="block text-[11px] font-semibold text-muted uppercase tracking-wider mb-1">Date</span>
+
+                        {/* Date Dropdown */}
                         <SoftSelect
                           value={issueDatePreset}
                           onChange={(val) => {
@@ -4516,6 +4664,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                             setIssueDatePreset(next);
                             if (next !== 'CUSTOM') setIssueCustomDate('');
                           }}
+                          aria-label="Filter by date range"
+                          className="shrink-0 [&>button]:h-10 [&>button]:min-h-[40px] [&>button]:rounded-xl [&>button]:px-3 [&>button]:text-xs"
                           options={[
                             { value: 'ALL', label: 'All Dates' },
                             { value: 'TODAY', label: 'Today' },
@@ -4524,524 +4674,390 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                             { value: 'CUSTOM', label: 'Custom Date' },
                           ]}
                         />
+
                         {issueDatePreset === 'CUSTOM' && (
                           <input
                             type="date"
                             value={issueCustomDate}
                             onChange={(e) => setIssueCustomDate(e.target.value)}
-                            aria-label="Filter issues by date"
-                            className="mt-1.5 w-full px-2.5 py-1.5 rounded-lg border border-line bg-surface-subtle text-xs text-ink min-h-[36px]"
+                            aria-label="Custom issue date"
+                            className="h-10 px-3 rounded-xl border border-line bg-surface-subtle text-xs text-ink focus:outline-hidden focus:border-accent shrink-0"
                           />
                         )}
-                      </div>
-                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-line">
+
+                        {/* Assigned to Me Toggle */}
                         <button
+                          id="project-issues-assigned-to-me-btn"
                           type="button"
                           onClick={() => setIssueAssignedToMe((prev) => !prev)}
-                          className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer border transition-colors ${
-                            issueAssignedToMe
+                          className={`h-10 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer border transition-colors shrink-0 ${issueAssignedToMe
                               ? 'bg-brand text-[var(--theme-on-brand)] border-brand'
                               : 'bg-surface-subtle hover:bg-surface-hover border-line text-ink'
-                          }`}
+                            }`}
                         >
                           <UserCheck className="w-3.5 h-3.5" />
                           <span>Assigned to Me</span>
                         </button>
-                        <button
-                          type="button"
-                          onClick={resetIssueFilters}
-                          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-accent bg-accent-soft cursor-pointer"
-                        >
-                          Reset Filters
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
 
-                {/* Desktop Issues Compact Dropdown Filter Bar (md+) */}
-                <div className="hidden md:block bg-surface border border-line rounded-2xl p-2.5 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {/* Search */}
-                    <div className="relative flex-1 min-w-[180px]">
-                      <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="text"
-                        value={issueSearch}
-                        onChange={(e) => setIssueSearch(e.target.value)}
-                        placeholder="Search issues..."
-                        className="w-full h-10 pl-8 pr-7 rounded-xl border border-line bg-surface-subtle text-xs text-ink placeholder:text-muted focus:outline-hidden focus:border-accent"
-                      />
-                      {issueSearch && (
-                        <button
-                          type="button"
-                          onClick={() => setIssueSearch('')}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink cursor-pointer"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
+                        {(hasActiveIssueFilters || Boolean(issueSearch.trim())) && (
+                          <button
+                            type="button"
+                            onClick={resetIssueFilters}
+                            className="h-10 px-2.5 rounded-xl text-xs font-semibold text-accent hover:underline cursor-pointer shrink-0"
+                          >
+                            Reset
+                          </button>
+                        )}
+                      </div>
+
+                      {(hasActiveIssueFilters || Boolean(issueSearch.trim())) && (
+                        <div className="text-[11px] text-muted px-0.5">
+                          Showing <strong className="text-ink">{filteredIssues.length}</strong> of{' '}
+                          <strong className="text-ink">{project.issues.length}</strong> issues
+                        </div>
                       )}
                     </div>
 
-                    {/* Status Dropdown */}
-                    <SoftSelect
-                      value={issueStateFilter}
-                      onChange={(val) => setIssueStateFilter(val as any)}
-                      aria-label="Filter by issue status"
-                      className="shrink-0 [&>button]:h-10 [&>button]:min-h-[40px] [&>button]:rounded-xl [&>button]:px-3 [&>button]:text-xs"
-                      options={[
-                        { value: 'ALL', label: 'All Status' },
-                        { value: 'OPEN', label: 'Open' },
-                        { value: 'PENDING_VERIFICATION', label: 'Pending Verification' },
-                        { value: 'CLOSED', label: 'Closed' },
-                      ]}
-                    />
+                    {filteredIssues.length === 0 ? (
+                      <div className="p-6 rounded-2xl bg-surface border border-line text-center space-y-2">
+                        <p className="text-xs text-muted">
+                          {project.issues.length === 0
+                            ? 'No issues raised for this project yet.'
+                            : issueAssignedToMe
+                              ? 'No issues assigned to you match the current filters.'
+                              : 'No issues match the selected filters.'}
+                        </p>
+                        {hasActiveIssueFilters && (
+                          <button
+                            type="button"
+                            onClick={resetIssueFilters}
+                            className="text-xs font-semibold text-accent hover:underline cursor-pointer"
+                          >
+                            Clear Filters
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between px-1">
+                          <label className="inline-flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={
+                                filteredIssues.length > 0 &&
+                                filteredIssues.every((i) => selectedIssueIds.includes(i.id))
+                              }
+                              onChange={() => {
+                                const filteredIds = filteredIssues.map((i) => i.id);
+                                const allSelected =
+                                  filteredIds.length > 0 &&
+                                  filteredIds.every((id) => selectedIssueIds.includes(id));
+                                if (allSelected) {
+                                  setSelectedIssueIds((prev) =>
+                                    prev.filter((id) => !filteredIds.includes(id))
+                                  );
+                                } else {
+                                  setSelectedIssueIds((prev) =>
+                                    Array.from(new Set([...prev, ...filteredIds]))
+                                  );
+                                }
+                              }}
+                              className="h-4 w-4 rounded border-line-strong accent-[#A8245B] cursor-pointer"
+                            />
+                            <span>Select All ({filteredIssues.length})</span>
+                          </label>
+                          {selectedIssueIds.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedIssueIds([])}
+                              className="text-xs font-semibold text-brand cursor-pointer"
+                            >
+                              Clear ({selectedIssueIds.length})
+                            </button>
+                          )}
+                        </div>
 
-                    {/* Severity Dropdown */}
-                    <SoftSelect
-                      value={issueSeverityFilter}
-                      onChange={(val) => setIssueSeverityFilter(val as any)}
-                      aria-label="Filter by issue severity"
-                      className="shrink-0 [&>button]:h-10 [&>button]:min-h-[40px] [&>button]:rounded-xl [&>button]:px-3 [&>button]:text-xs"
-                      options={[
-                        { value: 'ALL', label: 'All Severities' },
-                        { value: 'Critical', label: 'Critical' },
-                        { value: 'Major', label: 'Major' },
-                        { value: 'Minor', label: 'Minor' },
-                      ]}
-                    />
-
-                    {/* Scope Dropdown */}
-                    <SoftSelect
-                      value={issueSubProjectFilter}
-                      onChange={(val) => setIssueSubProjectFilter(val)}
-                      aria-label="Filter by project scope"
-                      className="shrink-0 [&>button]:h-10 [&>button]:min-h-[40px] [&>button]:rounded-xl [&>button]:px-3 [&>button]:text-xs"
-                      options={[
-                        { value: 'ALL', label: 'All (Main + Sub-Projects)' },
-                        { value: 'MAIN', label: 'Main Project Only' },
-                        ...subProjectsList.map((sp) => ({
-                          value: sp.id,
-                          label: `${sp.name} (${sp.type})`,
-                        })),
-                      ]}
-                    />
-
-                    {/* Raised By Dropdown */}
-                    <SoftSelect
-                      value={issueRaisedByFilter}
-                      onChange={(val) => setIssueRaisedByFilter(val)}
-                      aria-label="Filter by reporter"
-                      className="shrink-0 [&>button]:h-10 [&>button]:min-h-[40px] [&>button]:rounded-xl [&>button]:px-3 [&>button]:text-xs"
-                      options={[
-                        { value: 'ALL', label: 'Raised By: All' },
-                        ...uniqueIssueRaisers.map((u) => ({ value: u.id, label: u.name })),
-                      ]}
-                    />
-
-                    {/* Date Dropdown */}
-                    <SoftSelect
-                      value={issueDatePreset}
-                      onChange={(val) => {
-                        const next = val as 'ALL' | 'TODAY' | 'WEEK' | 'MONTH' | 'CUSTOM';
-                        setIssueDatePreset(next);
-                        if (next !== 'CUSTOM') setIssueCustomDate('');
-                      }}
-                      aria-label="Filter by date range"
-                      className="shrink-0 [&>button]:h-10 [&>button]:min-h-[40px] [&>button]:rounded-xl [&>button]:px-3 [&>button]:text-xs"
-                      options={[
-                        { value: 'ALL', label: 'All Dates' },
-                        { value: 'TODAY', label: 'Today' },
-                        { value: 'WEEK', label: 'Last 7d' },
-                        { value: 'MONTH', label: 'Last 30d' },
-                        { value: 'CUSTOM', label: 'Custom Date' },
-                      ]}
-                    />
-
-                    {issueDatePreset === 'CUSTOM' && (
-                      <input
-                        type="date"
-                        value={issueCustomDate}
-                        onChange={(e) => setIssueCustomDate(e.target.value)}
-                        aria-label="Custom issue date"
-                        className="h-10 px-3 rounded-xl border border-line bg-surface-subtle text-xs text-ink focus:outline-hidden focus:border-accent shrink-0"
-                      />
+                        <IssueTableList
+                          issues={filteredIssues.slice(
+                            (issuePage - 1) * issuePageSize,
+                            issuePage * issuePageSize
+                          )}
+                          showProjectColumn={false}
+                          selectable={true}
+                          selectedIds={selectedIssueIds}
+                          onToggleSelect={toggleSelectProjectIssue}
+                          canManageIssue={(iss) =>
+                            canManage ||
+                            iss.raisedBy === currentUser?.id ||
+                            iss.ownerId === currentUser?.id
+                          }
+                          canMarkResolved={(iss) =>
+                            iss.assigneeId === currentUser?.id ||
+                            canManage ||
+                            iss.ownerId === currentUser?.id
+                          }
+                          canVerifyOrReopen={(iss) =>
+                            iss.raisedBy === currentUser?.id ||
+                            canManage ||
+                            iss.ownerId === currentUser?.id
+                          }
+                          onEditIssue={(iss) => {
+                            setEditingIssueItem(iss);
+                            setShowNewIssueModal(true);
+                          }}
+                          onMarkResolved={(iss) => handleMarkIssueResolved(iss.id)}
+                          onVerifyClose={(iss) => handleVerifyCloseIssue(iss.id)}
+                          onCloseIssue={(iss) => handleCloseIssue(iss.id)}
+                          onReopenIssue={(iss) => {
+                            setReopenIssueId(iss.id);
+                            setReopenAssigneeId(iss.assigneeId || '');
+                            setReopenComment('');
+                            setShowReopenModal(true);
+                          }}
+                          onDeleteIssue={(iss) => setDeleteConfirmIssue(iss)}
+                          pagination={{
+                            currentPage: issuePage,
+                            pageSize: issuePageSize,
+                            totalItems: filteredIssues.length,
+                            onPageChange: setIssuePage,
+                            onPageSizeChange: (size) => {
+                              setIssuePageSize(size);
+                              setIssuePage(1);
+                            },
+                          }}
+                        />
+                      </div>
                     )}
+                  </>
+                );
+              })()}
+            </div>
+          )}
 
-                    {/* Assigned to Me Toggle */}
-                    <button
-                      id="project-issues-assigned-to-me-btn"
-                      type="button"
-                      onClick={() => setIssueAssignedToMe((prev) => !prev)}
-                      className={`h-10 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer border transition-colors shrink-0 ${
-                        issueAssignedToMe
-                          ? 'bg-brand text-[var(--theme-on-brand)] border-brand'
-                          : 'bg-surface-subtle hover:bg-surface-hover border-line text-ink'
-                      }`}
+          {/* TAB 4: RISKS */}
+          {activeTab === 'risks' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-lg font-bold text-ink">
+                  Risk Register ({project.risks.length})
+                </h3>
+                <button
+                  id="register-risk-btn"
+                  onClick={() => setShowNewRiskModal(true)}
+                  className="px-3.5 py-2 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer min-h-[44px]"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Register Risk
+                </button>
+              </div>
+
+              <div className="text-xs text-muted">
+                A risk is something that might happen. High risks trigger executive attention. Risks
+                without review in over 30 days are flagged stale.
+              </div>
+
+              <div className="space-y-3">
+                {project.risks.map((risk) => {
+                  const isClosed = !!risk.closedAt;
+                  return (
+                    <div
+                      key={risk.id}
+                      id={`risk-card-${risk.id}`}
+                      className="p-4 rounded-2xl bg-surface border border-line space-y-2 shadow-xs"
                     >
-                      <UserCheck className="w-3.5 h-3.5" />
-                      <span>Assigned to Me</span>
-                    </button>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <SeverityBadge severity={risk.severity} />
+                            {risk.isStale && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E]">
+                                Stale (&gt;30d no review)
+                              </span>
+                            )}
+                            {isClosed && (
+                              <span className="text-[10px] bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
+                                Closed
+                              </span>
+                            )}
+                          </div>
+                          <h4 className="font-bold text-sm text-ink">{risk.description}</h4>
+                          <p className="text-xs text-muted">
+                            <strong>Mitigation:</strong> {risk.mitigation || 'No mitigation recorded yet.'}
+                          </p>
+                        </div>
 
-                    {(hasActiveIssueFilters || Boolean(issueSearch.trim())) && (
-                      <button
-                        type="button"
-                        onClick={resetIssueFilters}
-                        className="h-10 px-2.5 rounded-xl text-xs font-semibold text-accent hover:underline cursor-pointer shrink-0"
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </div>
+                        {!isClosed && (canManage || risk.ownerId === currentUser?.id) && (
+                          <button
+                            onClick={() => handleCloseRisk(risk.id)}
+                            className="px-3 py-1.5 rounded-full bg-[#EBF2EB] hover:bg-surface-hover text-xs font-semibold text-[#2D5A34] min-h-[38px] cursor-pointer"
+                          >
+                            Close Risk
+                          </button>
+                        )}
+                      </div>
 
-                  {(hasActiveIssueFilters || Boolean(issueSearch.trim())) && (
-                    <div className="text-[11px] text-muted px-0.5">
-                      Showing <strong className="text-ink">{filteredIssues.length}</strong> of{' '}
-                      <strong className="text-ink">{project.issues.length}</strong> issues
+                      <div className="flex items-center justify-between text-[11px] text-muted pt-1 border-t border-line">
+                        <span>Owner: {risk.owner?.name || project.owner?.name}</span>
+                        <span>
+                          Last reviewed: {new Date(risk.lastReviewedAt).toLocaleDateString()}
+                        </span>
+                      </div>
                     </div>
-                  )}
-                </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
-                {filteredIssues.length === 0 ? (
-                  <div className="p-6 rounded-2xl bg-surface border border-line text-center space-y-2">
-                    <p className="text-xs text-muted">
-                      {project.issues.length === 0
-                        ? 'No issues raised for this project yet.'
-                        : issueAssignedToMe
-                          ? 'No issues assigned to you match the current filters.'
-                          : 'No issues match the selected filters.'}
+          {/* TAB 5: MILESTONES */}
+          {activeTab === 'milestones' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-lg font-bold text-ink">
+                  Milestones ({project.milestones.length})
+                </h3>
+                {canManageMilestones && (
+                  <button
+                    id="add-milestone-btn"
+                    onClick={() => setShowNewMilestoneModal(true)}
+                    className="px-3.5 py-2 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer min-h-[44px]"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add Milestone
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-3">
+                {project.milestones.length === 0 ? (
+                  <div className="crest-surface rounded-2xl p-8 sm:p-10 text-center space-y-2.5">
+                    <div className="w-11 h-11 rounded-xl bg-accent-soft border border-accent-border flex items-center justify-center mx-auto text-accent">
+                      <MilestoneIcon className="w-5 h-5" />
+                    </div>
+                    <h4 className="font-display text-sm font-semibold text-ink">
+                      No milestones added yet
+                    </h4>
+                    <p className="text-xs text-muted max-w-md mx-auto">
+                      Milestones track key project checkpoints, baseline dates, and delivery progress.
                     </p>
-                    {hasActiveIssueFilters && (
-                      <button
-                        type="button"
-                        onClick={resetIssueFilters}
-                        className="text-xs font-semibold text-accent hover:underline cursor-pointer"
-                      >
-                        Clear Filters
-                      </button>
+                    {canManageMilestones && (
+                      <div className="pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setShowNewMilestoneModal(true)}
+                          className="crest-btn-primary px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          Add First Milestone
+                        </button>
+                      </div>
                     )}
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between px-1">
-                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={
-                            filteredIssues.length > 0 &&
-                            filteredIssues.every((i) => selectedIssueIds.includes(i.id))
-                          }
-                          onChange={() => {
-                            const filteredIds = filteredIssues.map((i) => i.id);
-                            const allSelected =
-                              filteredIds.length > 0 &&
-                              filteredIds.every((id) => selectedIssueIds.includes(id));
-                            if (allSelected) {
-                              setSelectedIssueIds((prev) =>
-                                prev.filter((id) => !filteredIds.includes(id))
-                              );
-                            } else {
-                              setSelectedIssueIds((prev) =>
-                                Array.from(new Set([...prev, ...filteredIds]))
-                              );
-                            }
-                          }}
-                          className="h-4 w-4 rounded border-line-strong accent-[#A8245B] cursor-pointer"
-                        />
-                        <span>Select All ({filteredIssues.length})</span>
-                      </label>
-                      {selectedIssueIds.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setSelectedIssueIds([])}
-                          className="text-xs font-semibold text-brand cursor-pointer"
-                        >
-                          Clear ({selectedIssueIds.length})
-                        </button>
-                      )}
-                    </div>
+                  project.milestones.map((m) => {
+                    const isAchieved = !!m.actualDate;
+                    return (
+                      <div
+                        key={m.id}
+                        className="p-4 rounded-2xl bg-surface border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <MilestoneIcon className="w-4 h-4 text-accent" />
+                            <h4 className="font-bold text-sm text-ink">{m.title}</h4>
+                            {isAchieved ? (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EBF2EB] text-[#2D5A34]">
+                                Achieved
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-surface-subtle text-muted">
+                                Pending
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-muted">
+                            Baseline: {new Date(m.baselineDate).toLocaleDateString()} · Forecast:{' '}
+                            {new Date(m.forecastDate).toLocaleDateString()}
+                            {m.actualDate && (
+                              <span className="text-[#2D5A34] font-semibold"> · Actual: {new Date(m.actualDate).toLocaleDateString()}</span>
+                            )}
+                          </div>
+                        </div>
 
-                    <IssueTableList
-                      issues={filteredIssues.slice(
-                        (issuePage - 1) * issuePageSize,
-                        issuePage * issuePageSize
-                      )}
-                      showProjectColumn={false}
-                      selectable={true}
-                      selectedIds={selectedIssueIds}
-                      onToggleSelect={toggleSelectProjectIssue}
-                      canManageIssue={(iss) =>
-                        canManage ||
-                        iss.raisedBy === currentUser?.id ||
-                        iss.ownerId === currentUser?.id
-                      }
-                      canMarkResolved={(iss) =>
-                        iss.assigneeId === currentUser?.id ||
-                        canManage ||
-                        iss.ownerId === currentUser?.id
-                      }
-                      canVerifyOrReopen={(iss) =>
-                        iss.raisedBy === currentUser?.id ||
-                        canManage ||
-                        iss.ownerId === currentUser?.id
-                      }
-                      onEditIssue={(iss) => {
-                        setEditingIssueItem(iss);
-                        setShowNewIssueModal(true);
-                      }}
-                      onMarkResolved={(iss) => handleMarkIssueResolved(iss.id)}
-                      onVerifyClose={(iss) => handleVerifyCloseIssue(iss.id)}
-                      onCloseIssue={(iss) => handleCloseIssue(iss.id)}
-                      onReopenIssue={(iss) => {
-                        setReopenIssueId(iss.id);
-                        setReopenAssigneeId(iss.assigneeId || '');
-                        setReopenComment('');
-                        setShowReopenModal(true);
-                      }}
-                      onDeleteIssue={(iss) => setDeleteConfirmIssue(iss)}
-                      pagination={{
-                        currentPage: issuePage,
-                        pageSize: issuePageSize,
-                        totalItems: filteredIssues.length,
-                        onPageChange: setIssuePage,
-                        onPageSizeChange: (size) => {
-                          setIssuePageSize(size);
-                          setIssuePage(1);
-                        },
-                      }}
-                    />
-                  </div>
-                )}
-              </>
-            );
-          })()}
-        </div>
-      )}
+                        {canManageMilestones && (
+                          <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+                            {isAchieved ? (
+                              <button
+                                id={`revert-milestone-${m.id}`}
+                                onClick={() => handleToggleMilestoneAchieved(m.id, false)}
+                                disabled={updatingMilestoneId === m.id}
+                                className="px-3 py-1.5 rounded-xl border border-line hover:bg-surface-subtle text-muted hover:text-ink text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 min-h-[36px]"
+                                title="Revert milestone status to pending"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                Revert to Pending
+                              </button>
+                            ) : (
+                              <button
+                                id={`achieve-milestone-${m.id}`}
+                                onClick={() => handleToggleMilestoneAchieved(m.id, true)}
+                                disabled={updatingMilestoneId === m.id}
+                                className="px-3.5 py-1.5 rounded-xl bg-[#2D5A34] hover:bg-[#234729] text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer disabled:opacity-50 min-h-[36px]"
+                                title="Mark milestone as achieved today"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                Mark Achieved
+                              </button>
+                            )}
 
-      {/* TAB 4: RISKS */}
-      {activeTab === 'risks' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-display text-lg font-bold text-ink">
-              Risk Register ({project.risks.length})
-            </h3>
-            <button
-              id="register-risk-btn"
-              onClick={() => setShowNewRiskModal(true)}
-              className="px-3.5 py-2 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer min-h-[44px]"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Register Risk
-            </button>
-          </div>
-
-          <div className="text-xs text-muted">
-            A risk is something that might happen. High risks trigger executive attention. Risks
-            without review in over 30 days are flagged stale.
-          </div>
-
-          <div className="space-y-3">
-            {project.risks.map((risk) => {
-              const isClosed = !!risk.closedAt;
-              return (
-                <div
-                  key={risk.id}
-                  id={`risk-card-${risk.id}`}
-                  className="p-4 rounded-2xl bg-surface border border-line space-y-2 shadow-xs"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <SeverityBadge severity={risk.severity} />
-                        {risk.isStale && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E]">
-                            Stale (&gt;30d no review)
-                          </span>
-                        )}
-                        {isClosed && (
-                          <span className="text-[10px] bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
-                            Closed
-                          </span>
+                            <button
+                              id={`delete-milestone-${m.id}`}
+                              onClick={() => handleDeleteMilestone(m.id, m.title)}
+                              disabled={updatingMilestoneId === m.id}
+                              className="p-2 rounded-xl text-[#A0988A] hover:text-[#B93815] hover:bg-[#FDF2F0] transition-colors cursor-pointer disabled:opacity-50"
+                              title="Delete milestone"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         )}
                       </div>
-                      <h4 className="font-bold text-sm text-ink">{risk.description}</h4>
-                      <p className="text-xs text-muted">
-                        <strong>Mitigation:</strong> {risk.mitigation || 'No mitigation recorded yet.'}
-                      </p>
-                    </div>
-
-                    {!isClosed && (canManage || risk.ownerId === currentUser?.id) && (
-                      <button
-                        onClick={() => handleCloseRisk(risk.id)}
-                        className="px-3 py-1.5 rounded-full bg-[#EBF2EB] hover:bg-surface-hover text-xs font-semibold text-[#2D5A34] min-h-[38px] cursor-pointer"
-                      >
-                        Close Risk
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="flex items-center justify-between text-[11px] text-muted pt-1 border-t border-line">
-                    <span>Owner: {risk.owner?.name || project.owner?.name}</span>
-                    <span>
-                      Last reviewed: {new Date(risk.lastReviewedAt).toLocaleDateString()}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 5: MILESTONES */}
-      {activeTab === 'milestones' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-display text-lg font-bold text-ink">
-              Milestones ({project.milestones.length})
-            </h3>
-            {canManageMilestones && (
-              <button
-                id="add-milestone-btn"
-                onClick={() => setShowNewMilestoneModal(true)}
-                className="px-3.5 py-2 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer min-h-[44px]"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Add Milestone
-              </button>
-            )}
-          </div>
-
-          <div className="space-y-3">
-            {project.milestones.length === 0 ? (
-              <div className="crest-surface rounded-2xl p-8 sm:p-10 text-center space-y-2.5">
-                <div className="w-11 h-11 rounded-xl bg-accent-soft border border-accent-border flex items-center justify-center mx-auto text-accent">
-                  <MilestoneIcon className="w-5 h-5" />
-                </div>
-                <h4 className="font-display text-sm font-semibold text-ink">
-                  No milestones added yet
-                </h4>
-                <p className="text-xs text-muted max-w-md mx-auto">
-                  Milestones track key project checkpoints, baseline dates, and delivery progress.
-                </p>
-                {canManageMilestones && (
-                  <div className="pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setShowNewMilestoneModal(true)}
-                      className="crest-btn-primary px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      Add First Milestone
-                    </button>
-                  </div>
+                    );
+                  })
                 )}
               </div>
-            ) : (
-              project.milestones.map((m) => {
-              const isAchieved = !!m.actualDate;
-              return (
-                <div
-                  key={m.id}
-                  className="p-4 rounded-2xl bg-surface border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <MilestoneIcon className="w-4 h-4 text-accent" />
-                      <h4 className="font-bold text-sm text-ink">{m.title}</h4>
-                      {isAchieved ? (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EBF2EB] text-[#2D5A34]">
-                          Achieved
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-surface-subtle text-muted">
-                          Pending
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-xs text-muted">
-                      Baseline: {new Date(m.baselineDate).toLocaleDateString()} · Forecast:{' '}
-                      {new Date(m.forecastDate).toLocaleDateString()}
-                      {m.actualDate && (
-                        <span className="text-[#2D5A34] font-semibold"> · Actual: {new Date(m.actualDate).toLocaleDateString()}</span>
-                      )}
-                    </div>
-                  </div>
+            </div>
+          )}
 
-                  {canManageMilestones && (
-                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
-                      {isAchieved ? (
-                        <button
-                          id={`revert-milestone-${m.id}`}
-                          onClick={() => handleToggleMilestoneAchieved(m.id, false)}
-                          disabled={updatingMilestoneId === m.id}
-                          className="px-3 py-1.5 rounded-xl border border-line hover:bg-surface-subtle text-muted hover:text-ink text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 min-h-[36px]"
-                          title="Revert milestone status to pending"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          Revert to Pending
-                        </button>
-                      ) : (
-                        <button
-                          id={`achieve-milestone-${m.id}`}
-                          onClick={() => handleToggleMilestoneAchieved(m.id, true)}
-                          disabled={updatingMilestoneId === m.id}
-                          className="px-3.5 py-1.5 rounded-xl bg-[#2D5A34] hover:bg-[#234729] text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer disabled:opacity-50 min-h-[36px]"
-                          title="Mark milestone as achieved today"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          Mark Achieved
-                        </button>
-                      )}
+          {/* TAB 6: BUDGET */}
+          {activeTab === 'budget' && canAccessBudget && (
+            <ProjectBudgetTab projectId={project.id} projectName={project.name} />
+          )}
 
-                      <button
-                        id={`delete-milestone-${m.id}`}
-                        onClick={() => handleDeleteMilestone(m.id, m.title)}
-                        disabled={updatingMilestoneId === m.id}
-                        className="p-2 rounded-xl text-[#A0988A] hover:text-[#B93815] hover:bg-[#FDF2F0] transition-colors cursor-pointer disabled:opacity-50"
-                        title="Delete milestone"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })
-            )}
-          </div>
-        </div>
-      )}
+          {/* TAB 7: APPROVAL REQUESTS */}
+          {activeTab === 'approvals' && (
+            <ProjectApprovalsTab projectId={project.id} projectName={project.name} projectOwnerId={project.ownerId} />
+          )}
 
-      {/* TAB 6: BUDGET */}
-      {activeTab === 'budget' && canAccessBudget && (
-        <ProjectBudgetTab projectId={project.id} projectName={project.name} />
-      )}
+          {/* TAB 8: BASELINES & PLAN VS ACTUAL */}
+          {activeTab === 'baselines' && (
+            <ProjectBaselinesTab projectId={project.id} projectName={project.name} />
+          )}
 
-      {/* TAB 7: APPROVAL REQUESTS */}
-      {activeTab === 'approvals' && (
-        <ProjectApprovalsTab projectId={project.id} projectName={project.name} projectOwnerId={project.ownerId} />
-      )}
+          {/* TAB 9: DOCUMENTS VAULT */}
+          {activeTab === 'documents' && (
+            <ProjectDocumentsTab projectId={project.id} projectName={project.name} />
+          )}
 
-      {/* TAB 8: BASELINES & PLAN VS ACTUAL */}
-      {activeTab === 'baselines' && (
-        <ProjectBaselinesTab projectId={project.id} projectName={project.name} />
-      )}
+          {/* TAB 10: PROJECT CHAT */}
+          {activeTab === 'chat' && (
+            <ProjectChatTab projectId={project.id} projectName={project.name} />
+          )}
 
-      {/* TAB 9: DOCUMENTS VAULT */}
-      {activeTab === 'documents' && (
-        <ProjectDocumentsTab projectId={project.id} projectName={project.name} />
-      )}
-
-      {/* TAB 10: PROJECT CHAT */}
-      {activeTab === 'chat' && (
-        <ProjectChatTab projectId={project.id} projectName={project.name} />
-      )}
-
-      {/* TAB 11: CHANGE LOG AUDIT */}
-      {activeTab === 'changelog' && (
-        <ProjectChangeLogTab projectId={project.id} projectName={project.name} />
-      )}
+          {/* TAB 11: CHANGE LOG AUDIT */}
+          {activeTab === 'changelog' && (
+            <ProjectChangeLogTab projectId={project.id} projectName={project.name} />
+          )}
         </div>
       </div>
 
@@ -5497,14 +5513,14 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                                 const nextHours =
                                   !isNaN(d) && d > 0
                                     ? Math.min(
-                                        999,
-                                        Math.round(
-                                          computeInclusiveDays(
-                                            row.startDate,
-                                            row.endDate || row.startDate
-                                          ) * d
-                                        )
+                                      999,
+                                      Math.round(
+                                        computeInclusiveDays(
+                                          row.startDate,
+                                          row.endDate || row.startDate
+                                        ) * d
                                       )
+                                    )
                                     : row.plannedHours;
                                 updateRow({ dailyHours: val, plannedHours: nextHours, error: null });
                               }}
@@ -5542,21 +5558,21 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                       {(!canAssignOthers ||
                         row.isPrivate ||
                         (row.assigneeIds.length === 1 && row.assigneeIds[0] === currentUser?.id)) && (
-                        <label className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-surface border border-line cursor-pointer hover:border-line-strong transition-colors">
-                          <span className="flex items-center gap-2 min-w-0">
-                            <Lock className={`w-3.5 h-3.5 shrink-0 ${row.isPrivate ? 'text-accent' : 'text-muted'}`} />
-                            <span className="text-xs font-medium text-ink truncate">
-                              Private task <span className="text-muted font-normal">(only visible to me)</span>
+                          <label className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-surface border border-line cursor-pointer hover:border-line-strong transition-colors">
+                            <span className="flex items-center gap-2 min-w-0">
+                              <Lock className={`w-3.5 h-3.5 shrink-0 ${row.isPrivate ? 'text-accent' : 'text-muted'}`} />
+                              <span className="text-xs font-medium text-ink truncate">
+                                Private task <span className="text-muted font-normal">(only visible to me)</span>
+                              </span>
                             </span>
-                          </span>
-                          <input
-                            type="checkbox"
-                            checked={row.isPrivate}
-                            onChange={(e) => updateRow({ isPrivate: e.target.checked, error: null })}
-                            className="h-4 w-4 rounded border-line-strong accent-[#A8245B] cursor-pointer shrink-0"
-                          />
-                        </label>
-                      )}
+                            <input
+                              type="checkbox"
+                              checked={row.isPrivate}
+                              onChange={(e) => updateRow({ isPrivate: e.target.checked, error: null })}
+                              className="h-4 w-4 rounded border-line-strong accent-[#A8245B] cursor-pointer shrink-0"
+                            />
+                          </label>
+                        )}
                     </div>
                   );
                 })}
@@ -5854,11 +5870,11 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                           plannedHours:
                             !isNaN(d) && d > 0
                               ? Math.min(
-                                  999,
-                                  Math.round(
-                                    computeInclusiveDays(prev.startDate, prev.endDate || prev.startDate) * d
-                                  )
+                                999,
+                                Math.round(
+                                  computeInclusiveDays(prev.startDate, prev.endDate || prev.startDate) * d
                                 )
+                              )
                               : prev.plannedHours,
                           error: null,
                         }));
@@ -5895,28 +5911,28 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                   (!canAssignOthers
                     ? editingTask?.assigneeId === currentUser?.id
                     : editTaskForm.assigneeIds.length === 1 &&
-                      editTaskForm.assigneeIds[0] === currentUser?.id)) && (
-                <label className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line cursor-pointer hover:border-line-strong transition-colors">
-                  <span className="flex items-center gap-2 min-w-0">
-                    <Lock className={`w-3.5 h-3.5 shrink-0 ${editTaskForm.isPrivate ? 'text-accent' : 'text-muted'}`} />
-                    <span className="text-xs font-medium text-ink">
-                      Private task <span className="text-muted font-normal">(only visible to me)</span>
+                    editTaskForm.assigneeIds[0] === currentUser?.id)) && (
+                  <label className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line cursor-pointer hover:border-line-strong transition-colors">
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Lock className={`w-3.5 h-3.5 shrink-0 ${editTaskForm.isPrivate ? 'text-accent' : 'text-muted'}`} />
+                      <span className="text-xs font-medium text-ink">
+                        Private task <span className="text-muted font-normal">(only visible to me)</span>
+                      </span>
                     </span>
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={editTaskForm.isPrivate}
-                    onChange={(e) =>
-                      setEditTaskForm((prev) => ({
-                        ...prev,
-                        isPrivate: e.target.checked,
-                        error: null,
-                      }))
-                    }
-                    className="h-4 w-4 rounded border-line-strong accent-[#A8245B] cursor-pointer shrink-0"
-                  />
-                </label>
-              )}
+                    <input
+                      type="checkbox"
+                      checked={editTaskForm.isPrivate}
+                      onChange={(e) =>
+                        setEditTaskForm((prev) => ({
+                          ...prev,
+                          isPrivate: e.target.checked,
+                          error: null,
+                        }))
+                      }
+                      className="h-4 w-4 rounded border-line-strong accent-[#A8245B] cursor-pointer shrink-0"
+                    />
+                  </label>
+                )}
 
             </form>
 
@@ -6736,11 +6752,10 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                     void handleArchivePhase(target.phaseId);
                   }
                 }}
-                className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
-                  phaseActionConfirm.type === 'delete'
+                className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${phaseActionConfirm.type === 'delete'
                     ? 'bg-rose-600 hover:bg-rose-700 text-white'
                     : 'bg-brand hover:bg-brand-hover text-[var(--theme-on-brand)]'
-                }`}
+                  }`}
               >
                 {phaseActionConfirm.type === 'delete' ? 'Delete Phase' : 'Archive Phase'}
               </button>
