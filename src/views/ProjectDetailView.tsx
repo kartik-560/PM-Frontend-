@@ -18,6 +18,7 @@ import { ProjectLogoBadge } from '../components/ProjectLogoBadge.tsx';
 import { ProjectFormDrawer } from '../components/ProjectFormDrawer.tsx';
 import { SoftSelect } from '../components/SoftSelect.tsx';
 import { uploadProjectLogo } from '../utils/projectLogo.ts';
+import { getAvatarColorClass } from '../utils/avatarColors.ts';
 import { formatCurrency } from '../lib/currency.ts';
 import {
   addDaysToDayString,
@@ -65,8 +66,94 @@ import {
   MessageSquare,
   MoreHorizontal,
   Camera,
+  Mail,
 } from 'lucide-react';
 import { isExecutiveViewer } from '../utils/roleHelpers.ts';
+
+function normalizeDisplayName(name: string): string {
+  const trimmed = (name || '').trim();
+  if (!trimmed) return 'Unknown User';
+  if (trimmed === trimmed.toUpperCase() && /[A-Z]/.test(trimmed)) {
+    return trimmed
+      .toLowerCase()
+      .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  }
+  return trimmed;
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function formatStatusEnum(raw?: string | null): { label: string; pillClass: string } {
+  const s = (raw || '').trim().toUpperCase();
+  if (s === 'ON_TRACK' || s === 'ON TRACK') {
+    return {
+      label: 'On Track',
+      pillClass:
+        'bg-emerald-50 text-emerald-700 border-emerald-200 [[data-theme="dark"]_&]:bg-emerald-500/15 [[data-theme="dark"]_&]:text-emerald-300 [[data-theme="dark"]_&]:border-emerald-500/30',
+    };
+  }
+  if (s === 'AT_RISK' || s === 'AT RISK') {
+    return {
+      label: 'At Risk',
+      pillClass:
+        'bg-amber-50 text-amber-800 border-amber-200 [[data-theme="dark"]_&]:bg-amber-500/15 [[data-theme="dark"]_&]:text-amber-300 [[data-theme="dark"]_&]:border-amber-500/30',
+    };
+  }
+  if (s === 'DELAYED' || s === 'OFF_TRACK' || s === 'OFF TRACK') {
+    return {
+      label: 'Delayed',
+      pillClass:
+        'bg-rose-50 text-rose-700 border-rose-200 [[data-theme="dark"]_&]:bg-rose-500/15 [[data-theme="dark"]_&]:text-rose-300 [[data-theme="dark"]_&]:border-rose-500/30',
+    };
+  }
+  if (s === 'COMPLETED' || s === 'DONE') {
+    return {
+      label: 'Completed',
+      pillClass:
+        'bg-blue-50 text-blue-700 border-blue-200 [[data-theme="dark"]_&]:bg-blue-500/15 [[data-theme="dark"]_&]:text-blue-300 [[data-theme="dark"]_&]:border-blue-500/30',
+    };
+  }
+  if (s === 'AUTO' || s === 'AUTO_CALCULATED' || s === 'AUTO-CALCULATED') {
+    return {
+      label: 'Auto-Calculated',
+      pillClass: 'bg-surface-subtle text-muted border-line',
+    };
+  }
+  return {
+    label: raw || 'Unknown',
+    pillClass: 'bg-surface-subtle text-ink border-line',
+  };
+}
+
+function formatDateWithTz(iso?: string | null): string {
+  if (!iso) return 'Not set';
+  const dt = new Date(iso);
+  if (isNaN(dt.getTime())) return 'Not set';
+  return dt.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  });
+}
+
+function formatShortDate(iso?: string | null): string {
+  if (!iso) return 'Not set';
+  const dt = new Date(iso);
+  if (isNaN(dt.getTime())) return 'Not set';
+  return dt.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
 
 interface ProjectDetailViewProps {
   projectId: string;
@@ -201,6 +288,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       {
         id: string;
         name: string;
+        email?: string | null;
         roleName: string;
         roleRank?: number;
         isExecutive?: boolean;
@@ -216,7 +304,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       const isIntern = ((project.owner as any).roleDefinition?.rank ?? 3) >= 4;
       map.set(project.owner.id, {
         id: project.owner.id,
-        name: project.owner.name,
+        name: normalizeDisplayName(project.owner.name),
+        email: project.owner.email,
         roleName:
           (project.owner as any).roleDefinition?.name ||
           (project.owner as any).role ||
@@ -234,14 +323,16 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     project.memberships?.forEach((m: any) => {
       if (m.user && !map.has(m.user.id)) {
         const isIntern = (m.user.roleDefinition?.rank ?? 3) >= 4;
+        const rawMembership = m.role || 'Member';
         map.set(m.user.id, {
           id: m.user.id,
-          name: m.user.name,
+          name: normalizeDisplayName(m.user.name),
+          email: m.user.email,
           roleName: m.user.roleDefinition?.name || m.user.role || 'Member',
           roleRank: m.user.roleDefinition?.rank ?? 3,
           isExecutive: Boolean(m.user.roleDefinition?.isExecutive),
           isIntern,
-          membershipType: m.role || 'Member',
+          membershipType: rawMembership === 'Owner' ? 'Project Owner' : rawMembership,
           avatarUrl: m.user.avatarUrl,
           taskCount: 0,
           activeTaskCount: 0,
@@ -256,7 +347,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             const isIntern = ((t.assignee as any).roleDefinition?.rank ?? 3) >= 4;
             map.set(t.assignee.id, {
               id: t.assignee.id,
-              name: t.assignee.name,
+              name: normalizeDisplayName(t.assignee.name),
+              email: (t.assignee as any).email || null,
               roleName:
                 (t.assignee as any).roleDefinition?.name ||
                 (t.assignee as any).role ||
@@ -279,8 +371,22 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       });
     });
 
-    return Array.from(map.values());
+    return Array.from(map.values()).sort((a, b) => {
+      const rankWeight = (m: typeof a) =>
+        m.id === project.ownerId || m.membershipType === 'Project Owner'
+          ? 0
+          : m.membershipType === 'Lead'
+            ? 1
+            : 2;
+      const rw = rankWeight(a) - rankWeight(b);
+      if (rw !== 0) return rw;
+      if (b.activeTaskCount !== a.activeTaskCount) return b.activeTaskCount - a.activeTaskCount;
+      return a.name.localeCompare(b.name);
+    });
   }, [project]);
+  const [teamFilter, setTeamFilter] = useState<'ALL' | 'ACTIVE'>('ALL');
+  const [teamSearch, setTeamSearch] = useState('');
+  const [changeLogInitialCategory, setChangeLogInitialCategory] = useState<'ALL' | 'STATUS'>('ALL');
   const [activeTab, setActiveTab] = useState<
     | 'overview'
     | 'phases'
@@ -3701,31 +3807,170 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           )}
 
           {/* TAB 2: OVERVIEW & CHARTER */}
-          {activeTab === 'overview' && (
-            <div className="space-y-6">
-              <div className="p-6 rounded-3xl bg-surface border border-line space-y-4">
-                <h3 className="font-display text-xl font-bold text-ink flex items-center gap-2">
-                  <FileText className="w-5 h-5 text-accent" />
-                  Project Charter &amp; Governance
-                </h3>
+          {activeTab === 'overview' && (() => {
+            const allTasks = project.phases.flatMap((ph) => ph.tasks || []);
+            const totalTasksCount = metrics.summary?.total ?? allTasks.length;
+            const activeTasksCount = metrics.summary?.active ?? allTasks.filter((t) => t.state !== 'Completed').length;
+            const openIssuesCount = metrics.summary?.openIssues ?? project.issues.filter((i) => i.state !== 'Closed').length;
+            const openRisksCount = metrics.summary?.openRisks ?? project.risks.filter((r) => !r.closedAt).length;
+            const internCount = projectMembers.filter((m) => m.isIntern).length;
+            const staffCount = projectMembers.length - internCount;
+            const filteredTeamMembers = projectMembers.filter((m) => {
+              if (teamFilter === 'ACTIVE' && m.activeTaskCount === 0) return false;
+              const q = teamSearch.trim().toLowerCase();
+              if (q) {
+                const nameMatch = m.name.toLowerCase().includes(q);
+                const emailMatch = (m.email || '').toLowerCase().includes(q);
+                const roleMatch = m.roleName.toLowerCase().includes(q);
+                if (!nameMatch && !emailMatch && !roleMatch) return false;
+              }
+              return true;
+            });
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                  <div className="p-3 rounded-xl bg-surface-subtle space-y-1">
-                    <span className="text-muted uppercase font-bold text-[10px]">Project Goal</span>
-                    <p className="text-sm font-medium text-ink">{project.goal}</p>
+            const unassignedIssues = project.issues.filter((i) => !i.subProjectId);
+            const unassignedOpenCount = unassignedIssues.filter((i) => i.state !== 'Closed').length;
+            const moduleGridCols =
+              subProjectsList.length === 2
+                ? 'grid-cols-1 md:grid-cols-2'
+                : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3';
+
+            return (
+            <div className="space-y-5 w-full max-w-6xl">
+              {/* Executive Overview Summary Bar */}
+              <div className="crest-surface rounded-2xl p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-1">
+                  <div className="p-2.5 rounded-xl bg-surface-subtle border border-line/70 space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted block">
+                      Health Status
+                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <StatusBadge
+                        status={metrics.status}
+                        isOverridden={metrics.isOverridden}
+                        size="sm"
+                      />
+                    </div>
                   </div>
 
-                  <div className="p-3 rounded-xl bg-surface-subtle space-y-1">
-                    <span className="text-muted uppercase font-bold text-[10px]">Client</span>
-                    <p className="text-sm font-medium text-ink">{project.sponsor}</p>
+                  <div className="p-2.5 rounded-xl bg-surface-subtle border border-line/70 space-y-0.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted block">
+                      Active Tasks
+                    </span>
+                    <div className="text-sm font-bold text-ink tabular-nums">
+                      {activeTasksCount} / {totalTasksCount}
+                      <span className="text-[11px] font-medium text-muted ml-1.5">
+                        ({metrics.progress}% done)
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="p-3 rounded-xl bg-surface-subtle flex items-center justify-between gap-3 flex-wrap">
-                    <div className="space-y-1 min-w-0">
-                      <span className="text-muted uppercase font-bold text-[10px]">Project Owner</span>
-                      <p className="text-sm font-medium text-ink truncate">
-                        {project.owner?.name} ({project.owner?.email})
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('issues')}
+                    className="p-2.5 rounded-xl bg-surface-subtle border border-line/70 hover:border-brand/40 text-left transition-colors cursor-pointer space-y-0.5"
+                  >
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted block">
+                      Issues &amp; Risks
+                    </span>
+                    <div className="text-sm font-bold text-ink tabular-nums">
+                      {openIssuesCount} Open {openIssuesCount === 1 ? 'Issue' : 'Issues'}
+                      <span className="text-[11px] font-medium text-muted ml-1.5">
+                        · {openRisksCount} {openRisksCount === 1 ? 'Risk' : 'Risks'}
+                      </span>
+                    </div>
+                  </button>
+
+                  <div className="p-2.5 rounded-xl bg-surface-subtle border border-line/70 space-y-0.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted block">
+                      Timeline
+                    </span>
+                    <div className="text-xs font-semibold text-ink tabular-nums">
+                      {project.startDate && project.endDate
+                        ? `${formatShortDate(project.startDate)} – ${formatShortDate(project.endDate)}`
+                        : `Created ${formatShortDate(project.createdAt)}`}
+                    </div>
+                  </div>
+                </div>
+
+                {canManage && (
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => setShowEditProjectDrawer(true)}
+                      className="px-3 py-2 rounded-xl border border-line-strong bg-surface hover:bg-surface-subtle text-xs font-semibold text-ink inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Edit2 className="w-3.5 h-3.5 text-brand" />
+                      Edit Charter
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowOverrideModal(true)}
+                      className="px-3 py-2 rounded-xl border border-line-strong bg-surface hover:bg-surface-subtle text-xs font-semibold text-ink inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
+                      Override Status
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Project Charter & Governance */}
+              <div className="p-5 sm:p-6 rounded-3xl bg-surface border border-line space-y-4">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h3 className="font-display text-lg font-bold text-ink flex items-center gap-2">
+                    <FileText className="w-5 h-5 text-accent" />
+                    Project Charter &amp; Governance
+                  </h3>
+                  {canManage && (
+                    <button
+                      type="button"
+                      onClick={() => setShowEditProjectDrawer(true)}
+                      className="px-3 py-1.5 rounded-lg border border-line-strong bg-surface-subtle hover:bg-surface-hover text-xs font-semibold text-ink inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Edit2 className="w-3.5 h-3.5 text-accent" />
+                      Edit
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                  <div className="md:col-span-3 p-3.5 rounded-xl bg-surface-subtle space-y-1">
+                    <span className="text-muted uppercase font-bold text-[10px]">Project Goal &amp; Scope</span>
+                    <p className="text-sm font-medium text-ink leading-relaxed">
+                      {project.goal || 'No project goal specified.'}
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-surface-subtle space-y-1">
+                    <span className="text-muted uppercase font-bold text-[10px]">Client / Sponsor</span>
+                    <p className="text-sm font-semibold text-ink truncate">
+                      {project.sponsor || 'Internal'}
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-surface-subtle space-y-1">
+                    <span className="text-muted uppercase font-bold text-[10px]">Schedule Window</span>
+                    <p className="text-sm font-semibold text-ink tabular-nums">
+                      {formatShortDate(project.startDate)} → {formatShortDate(project.endDate)}
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-surface-subtle flex items-center justify-between gap-2 flex-wrap">
+                    <div className="space-y-0.5 min-w-0">
+                      <span className="text-muted uppercase font-bold text-[10px] block">Project Owner</span>
+                      <p className="text-sm font-semibold text-ink truncate">
+                        {normalizeDisplayName(project.owner?.name || 'Unassigned')}
                       </p>
+                      {project.owner?.email && (
+                        <a
+                          href={`mailto:${project.owner.email}`}
+                          className="inline-flex items-center gap-1 text-[11px] text-brand hover:underline truncate max-w-full"
+                          title={project.owner.email}
+                        >
+                          <Mail className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{project.owner.email}</span>
+                        </a>
+                      )}
                     </div>
                     {canTransferOwnership && (
                       <button
@@ -3735,46 +3980,34 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                           setTransferNewOwnerId('');
                           setShowTransferOwnershipModal(true);
                         }}
-                        className="group inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold
-                     bg-brand text-accent border border-accent-border
-                     hover:bg-brand-hover-soft hover:border-accent                  hover:text-white
-                     shadow-sm hover:shadow-md
-                     transition-all duration-200 ease-in-out
-                     cursor-pointer shrink-0 active:scale-[0.97]"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-surface border border-line-strong hover:border-brand text-ink hover:text-brand transition-colors cursor-pointer shrink-0"
                       >
-                        <UserCheck className="w-4 h-4 transition-transform duration-200 group-hover:scale-110" />
-                        <span>Transfer Ownership</span>
+                        <UserCheck className="w-3.5 h-3.5" />
+                        <span>Transfer</span>
                       </button>
                     )}
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-surface-subtle space-y-1">
-                    <span className="text-muted uppercase font-bold text-[10px]">Team Size</span>
-                    <p className="text-sm font-medium text-ink">
-                      {projectMembers.length} contributors ({projectMembers.filter((m) => m.isIntern).length} interns)
-                    </p>
                   </div>
                 </div>
               </div>
 
-              {/* Project Team & Intern Assignments */}
-              <div className="p-6 rounded-3xl bg-surface border border-line space-y-4">
+              {/* Project Team */}
+              <div className="p-5 sm:p-6 rounded-3xl bg-surface border border-line space-y-4">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div>
                     <h3 className="font-display text-lg font-bold text-ink flex items-center gap-2">
                       <Users className="w-5 h-5 text-accent" />
-                      Project Team &amp; Intern Assignments ({projectMembers.length})
+                      Project Team ({projectMembers.length})
                     </h3>
                     <p className="text-xs text-muted mt-0.5">
-                      Authorized project contributors, designation badges, and active work assignments.
+                      Click any contributor to view their assigned tasks in Phases &amp; Tasks.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#F3E8FF] text-[#6B21A8] border border-[#E9D5FF]">
-                      {projectMembers.filter((m) => m.isIntern).length} Intern(s)
+                      {internCount} {internCount === 1 ? 'Intern' : 'Interns'}
                     </span>
                     <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]">
-                      {projectMembers.filter((m) => !m.isIntern).length} Staff
+                      {staffCount} Staff
                     </span>
                     {canAddMembers && (
                       <button
@@ -3784,7 +4017,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                           setMemberSearch('');
                           setShowAddMemberModal(true);
                         }}
-                        className="px-3 py-1 rounded-lg text-xs font-semibold text-white bg-brand hover:bg-brand-hover flex items-center gap-1 cursor-pointer transition-all active:scale-95 shadow-2xs"
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-brand hover:bg-brand-hover flex items-center gap-1 cursor-pointer transition-all active:scale-95 shadow-2xs"
                       >
                         <Plus className="w-3.5 h-3.5" /> Add Member
                       </button>
@@ -3792,24 +4025,103 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                   </div>
                 </div>
 
-                {projectMembers.length === 0 ? (
-                  <p className="text-xs text-muted italic">No members or assignees recorded for this project.</p>
+                {projectMembers.length > 6 && (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                    <div className="relative flex-1 max-w-xs">
+                      <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={teamSearch}
+                        onChange={(e) => setTeamSearch(e.target.value)}
+                        placeholder="Search team by name, email, or role..."
+                        className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-surface-subtle border border-line text-xs text-ink placeholder:text-muted focus:outline-hidden focus:ring-1 focus:ring-brand"
+                      />
+                    </div>
+                    <div className="inline-flex items-center gap-1 bg-surface-subtle p-1 rounded-xl border border-line self-start sm:self-auto">
+                      {[
+                        { id: 'ALL', label: `All (${projectMembers.length})` },
+                        {
+                          id: 'ACTIVE',
+                          label: `Active Only (${projectMembers.filter((m) => m.activeTaskCount > 0).length})`,
+                        },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setTeamFilter(opt.id as 'ALL' | 'ACTIVE')}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                            teamFilter === opt.id
+                              ? 'bg-brand text-[var(--theme-on-brand)] shadow-2xs'
+                              : 'text-muted hover:text-ink'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {filteredTeamMembers.length === 0 ? (
+                  <p className="text-xs text-muted italic">
+                    {projectMembers.length === 0
+                      ? 'No members or assignees recorded for this project.'
+                      : 'No team members match the current filter.'}
+                  </p>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {projectMembers.map((member) => (
+                    {filteredTeamMembers.map((member) => (
                       <div
                         key={member.id}
-                        className="p-3.5 rounded-2xl bg-surface-subtle border border-line flex items-start justify-between gap-2.5 shadow-2xs"
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => {
+                          hasUserChangedTaskFilterRef.current = true;
+                          setTaskAssigneeScope('ALL');
+                          setTaskMemberFilter(member.id);
+                          setActiveTab('phases');
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            hasUserChangedTaskFilterRef.current = true;
+                            setTaskAssigneeScope('ALL');
+                            setTaskMemberFilter(member.id);
+                            setActiveTab('phases');
+                          }
+                        }}
+                        className="p-3.5 rounded-2xl bg-surface-subtle border border-line hover:border-brand/40 hover:shadow-sm transition-all flex items-start justify-between gap-2.5 shadow-2xs cursor-pointer group"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <img
-                            src={member.avatarUrl || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(member.name)}`}
-                            alt={member.name}
-                            className="w-8 h-8 rounded-full border border-white shadow-2xs shrink-0"
-                          />
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          {member.avatarUrl ? (
+                            <img
+                              src={member.avatarUrl}
+                              alt={member.name}
+                              className="w-8 h-8 rounded-full border border-white shadow-2xs shrink-0 object-cover"
+                            />
+                          ) : (
+                            <div
+                              className={`w-8 h-8 rounded-full border flex items-center justify-center text-[11px] font-bold shrink-0 ${getAvatarColorClass(
+                                member.id
+                              )}`}
+                            >
+                              {getInitials(member.name)}
+                            </div>
+                          )}
                           <div className="min-w-0">
                             <div className="text-xs font-bold text-ink truncate">{member.name}</div>
-                            <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                            {member.email && (
+                              <div
+                                className="text-[11px] text-muted truncate"
+                                title={member.email}
+                              >
+                                {member.email}
+                              </div>
+                            )}
+                            <div
+                              className="flex items-center gap-1.5 flex-wrap mt-1"
+                              onClick={(e) => e.stopPropagation()}
+                            >
                               <span
                                 className={`text-[9px] font-semibold px-2 py-0.5 rounded-full border ${member.isIntern
                                   ? 'bg-[#F3E8FF] text-[#6B21A8] border-[#E9D5FF]'
@@ -3839,15 +4151,19 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                                   ]}
                                 />
                               ) : (
-                                <span className="text-[10px] text-muted">{member.membershipType}</span>
+                                <span className="text-[10px] text-muted font-medium">
+                                  {member.membershipType}
+                                </span>
                               )}
                             </div>
                           </div>
                         </div>
-                        <div className="text-right shrink-0 flex items-center gap-2">
+                        <div className="text-right shrink-0 flex items-center gap-1.5">
                           <div>
-                            <div className="text-xs font-semibold text-ink">{member.taskCount} tasks</div>
-                            <div className="text-[10px] text-muted">
+                            <div className="text-xs font-semibold text-ink tabular-nums">
+                              {member.taskCount} {member.taskCount === 1 ? 'task' : 'tasks'}
+                            </div>
+                            <div className="text-[10px] text-muted tabular-nums">
                               {member.activeTaskCount} active
                             </div>
                           </div>
@@ -3856,7 +4172,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                               member.isExecutive ||
                               (member.roleRank !== undefined && member.roleRank <= 2);
 
-                            // CTO and CEO should never be removable by a project owner or lower/peer role
                             const canRemove =
                               member.id !== project?.ownerId &&
                               (isCEO || isUnrestricted
@@ -3869,7 +4184,11 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
                             return (
                               <button
-                                onClick={() => handleRemoveMember(member.id, member.name)}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleRemoveMember(member.id, member.name);
+                                }}
                                 className="p-1 rounded-md text-muted hover:text-[#B3261E] hover:bg-[#FDE8E8] transition-colors cursor-pointer"
                                 title={`Remove ${member.name} from project`}
                               >
@@ -3877,6 +4196,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                               </button>
                             );
                           })()}
+                          <ChevronRight className="w-3.5 h-3.5 text-muted group-hover:text-brand group-hover:translate-x-0.5 transition-all" />
                         </div>
                       </div>
                     ))}
@@ -3885,7 +4205,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               </div>
 
               {/* Sub-Projects / Modules */}
-              <div className="p-6 rounded-3xl bg-surface border border-line space-y-4">
+              <div className="p-5 sm:p-6 rounded-3xl bg-surface border border-line space-y-4">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div>
                     <h3 className="font-display text-lg font-bold text-ink flex items-center gap-2">
@@ -3893,18 +4213,33 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                       Sub-Projects / Modules ({subProjectsList.length})
                     </h3>
                     <p className="text-xs text-muted mt-0.5">
-                      Apps, dashboards, or services within this project for structured issue tracking.
+                      Click any module to open the Issues tab filtered to that module.
                     </p>
                   </div>
-                  {canManage && (
-                    <button
-                      type="button"
-                      onClick={openAddSubProject}
-                      className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-brand hover:bg-brand-hover flex items-center gap-1 cursor-pointer transition-all active:scale-95 shadow-2xs"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Add Sub-Project
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {unassignedIssues.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIssueSubProjectFilter('ALL');
+                          setActiveTab('issues');
+                        }}
+                        className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-surface-subtle border border-line text-muted hover:text-ink cursor-pointer"
+                        title="Issues not assigned to a specific module"
+                      >
+                        General / Unassigned: {unassignedOpenCount} open ({unassignedIssues.length} total)
+                      </button>
+                    )}
+                    {canManage && (
+                      <button
+                        type="button"
+                        onClick={openAddSubProject}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-brand hover:bg-brand-hover flex items-center gap-1 cursor-pointer transition-all active:scale-95 shadow-2xs"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Add Module
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {showSubProjectForm && canManage && (
@@ -3914,7 +4249,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                   >
                     <div className="flex items-center justify-between">
                       <h4 className="text-xs font-bold text-ink">
-                        {editingSubProject ? 'Edit Sub-Project' : 'New Sub-Project'}
+                        {editingSubProject ? 'Edit Module' : 'New Module'}
                       </h4>
                       <button
                         type="button"
@@ -3943,7 +4278,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                         maxLength={100}
                         value={spName}
                         onChange={(e) => setSpName(e.target.value)}
-                        placeholder="Sub-project name (e.g., Mobile App)"
+                        placeholder="Module name (e.g., Mobile App)"
                         className="sm:col-span-2 px-3 py-2 rounded-xl border border-line-strong bg-surface text-xs text-ink focus:outline-hidden focus:border-accent"
                       />
                       <SoftSelect
@@ -3988,7 +4323,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                         className="px-4 py-1.5 rounded-xl bg-brand hover:bg-brand-hover text-white text-xs font-semibold cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
                       >
                         {spSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                        {spSubmitting ? 'Saving...' : editingSubProject ? 'Save Changes' : 'Create Sub-Project'}
+                        {spSubmitting ? 'Saving...' : editingSubProject ? 'Save Changes' : 'Create Module'}
                       </button>
                     </div>
                   </form>
@@ -3996,10 +4331,10 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
                 {subProjectsList.length === 0 ? (
                   <p className="text-xs text-muted italic bg-surface-subtle p-4 rounded-2xl border border-dashed border-line-strong text-center">
-                    No sub-projects added yet — add apps or dashboards to tag issues precisely
+                    No modules added yet — add apps or dashboards to tag issues precisely
                   </p>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  <div className={`grid ${moduleGridCols} gap-3`}>
                     {subProjectsList.map((sp) => {
                       const typeLabel =
                         sp.type === 'APP'
@@ -4011,15 +4346,33 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                               : sp.type === 'API'
                                 ? 'API'
                                 : 'Other';
-                      const issueCount = sp._count?.issues ?? 0;
+                      const spIssues = project.issues.filter((i) => i.subProjectId === sp.id);
+                      const totalCount = spIssues.length || sp._count?.issues || 0;
+                      const openCount = spIssues.filter((i) => i.state !== 'Closed').length;
+
                       return (
                         <div
                           key={sp.id}
-                          className="p-3.5 rounded-2xl bg-surface-subtle border border-line flex flex-col justify-between gap-2.5 shadow-2xs"
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => {
+                            setIssueSubProjectFilter(sp.id);
+                            setActiveTab('issues');
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setIssueSubProjectFilter(sp.id);
+                              setActiveTab('issues');
+                            }
+                          }}
+                          className="p-3.5 rounded-2xl bg-surface-subtle border border-line hover:border-brand/40 hover:shadow-sm transition-all flex flex-col justify-between gap-2.5 shadow-2xs cursor-pointer group"
                         >
                           <div className="space-y-1">
                             <div className="flex items-start justify-between gap-2">
-                              <span className="text-xs font-bold text-ink truncate">{sp.name}</span>
+                              <span className="text-xs font-bold text-ink truncate group-hover:text-brand transition-colors">
+                                {sp.name}
+                              </span>
                               <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-accent-soft text-accent border border-accent-border">
                                 {typeLabel}
                               </span>
@@ -4030,11 +4383,24 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                           </div>
 
                           <div className="pt-2 border-t border-line flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-medium text-muted">
-                              {issueCount} {issueCount === 1 ? 'issue' : 'issues'}
-                            </span>
+                            <div className="flex items-center gap-1.5 text-[11px] tabular-nums">
+                              <span
+                                className={`w-2 h-2 rounded-full ${
+                                  openCount > 0 ? 'bg-amber-500' : 'bg-emerald-500'
+                                }`}
+                              />
+                              <span className="font-semibold text-ink">
+                                {openCount} open
+                              </span>
+                              <span className="text-muted">
+                                / {totalCount} {totalCount === 1 ? 'issue' : 'issues'}
+                              </span>
+                            </div>
                             {canManage && (
-                              <div className="flex items-center gap-1">
+                              <div
+                                className="flex items-center gap-1"
+                                onClick={(e) => e.stopPropagation()}
+                              >
                                 <button
                                   type="button"
                                   onClick={() => openEditSubProject(sp)}
@@ -4064,33 +4430,61 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 )}
               </div>
 
-              {/* Status Override History */}
+              {/* Latest Status Override (deduplicated from Change Log) */}
               {project.statusLogs && project.statusLogs.length > 0 && (
-                <div className="p-6 rounded-3xl bg-surface border border-line space-y-3">
-                  <h4 className="font-display text-base font-bold text-ink flex items-center gap-2">
-                    <History className="w-4 h-4 text-accent" />
-                    Status Override Audit Trail
-                  </h4>
+                <div className="p-5 sm:p-6 rounded-3xl bg-surface border border-line space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h4 className="font-display text-base font-bold text-ink flex items-center gap-2">
+                      <History className="w-4 h-4 text-accent" />
+                      Latest Status Override
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChangeLogInitialCategory('STATUS');
+                        setActiveTab('changelog');
+                      }}
+                      className="text-xs font-semibold text-brand hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      View full audit trail in Change Log &rarr;
+                    </button>
+                  </div>
                   <div className="divide-y divide-line">
-                    {project.statusLogs.map((log) => (
-                      <div key={log.id} className="py-2.5 text-xs space-y-1">
-                        <div className="flex items-center justify-between">
-                          <span className="font-semibold text-ink">
-                            Changed to {log.toStatus} (from {log.fromStatus})
-                          </span>
-                          <span className="text-muted">
-                            {new Date(log.createdAt).toLocaleDateString('en-US', {
-                              month: 'short',
-                              day: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
+                    {project.statusLogs.slice(0, 3).map((log) => {
+                      const fromFmt = formatStatusEnum(log.fromStatus);
+                      const toFmt = formatStatusEnum(log.toStatus);
+                      const trimmedReason = (log.reason || '').trim();
+                      const hasUserReason =
+                        Boolean(trimmedReason) &&
+                        trimmedReason.toLowerCase() !== 'no justification' &&
+                        trimmedReason.toLowerCase() !== 'no justification provided';
+                      return (
+                        <div key={log.id} className="py-2.5 text-xs space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${fromFmt.pillClass}`}>
+                                {fromFmt.label}
+                              </span>
+                              <span className="text-muted">&rarr;</span>
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${toFmt.pillClass}`}>
+                                {toFmt.label}
+                              </span>
+                            </div>
+                            <span className="text-muted tabular-nums">
+                              {formatDateWithTz(log.createdAt)}
+                            </span>
+                          </div>
+                          {hasUserReason ? (
+                            <p className="text-ink">&ldquo;{trimmedReason}&rdquo;</p>
+                          ) : (
+                            <p className="text-muted italic">No justification provided</p>
+                          )}
+                          <span className="text-[11px] text-muted block">
+                            Overridden by {normalizeDisplayName(log.user?.name || 'Unknown User')}
                           </span>
                         </div>
-                        <p className="text-muted">Reason: "{log.reason}"</p>
-                        <span className="text-[10px] text-muted">Overridden by {log.user.name}</span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -4113,7 +4507,8 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 </div>
               )}
             </div>
-          )}
+            );
+          })()}
 
           {/* TAB 3: ISSUES */}
           {activeTab === 'issues' && (
@@ -4767,7 +5162,11 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
 
           {/* TAB 11: CHANGE LOG AUDIT */}
           {activeTab === 'changelog' && (
-            <ProjectChangeLogTab projectId={project.id} projectName={project.name} />
+            <ProjectChangeLogTab
+              projectId={project.id}
+              projectName={project.name}
+              initialCategoryFilter={changeLogInitialCategory}
+            />
           )}
         </div>
       </div>

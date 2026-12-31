@@ -546,7 +546,7 @@ export const UserDetailView: React.FC = () => {
                         grouped['Projects & Execution'].push(item);
                       } else if (k.includes('issue') || k.includes('risk') || k.includes('budget') || k.includes('approval') || k.includes('baseline')) {
                         grouped['Issues, Risks & Governance'].push(item);
-                      } else if (k.includes('user') || k.includes('role') || k.includes('permission') || k.includes('leave') || k.includes('workload')) {
+                      } else if (k.includes('user') || k.includes('role') || k.includes('permission') || k.includes('leave') || k.includes('workload') || k.includes('company_reminder')) {
                         grouped['Team & Administration'].push(item);
                       } else {
                         grouped['Custom & Other Modules'].push(item);
@@ -603,6 +603,11 @@ export const UserDetailView: React.FC = () => {
                                       {item.key === 'add_same_rank_user' && (
                                         <span className="block text-muted mb-0.5">
                                           Allows pre-registering and bulk-importing new users at your own role rank (add-only; cannot edit, delete, change roles, or modify permissions of same-rank users).
+                                        </span>
+                                      )}
+                                      {item.key === 'manage_company_reminders' && (
+                                        <span className="block text-muted mb-0.5">
+                                          Allows creating, editing, pausing, and testing scheduled broadcast reminders for company members.
                                         </span>
                                       )}
                                       {item.isEnabled

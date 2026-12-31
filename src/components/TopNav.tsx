@@ -51,6 +51,7 @@ function getRouteTitle(pathname: string, isSuperAdmin: boolean): string {
   if (pathname === '/issues') return 'Issues';
   if (pathname === '/workload') return 'Workload & Leave';
   if (pathname === '/calendar') return 'Calendar';
+  if (pathname === '/self-notes') return 'Self Notes';
   if (pathname === '/chat') return 'Chat';
   if (pathname === '/calls') return 'Calls';
   if (pathname === '/profile') return 'Account Profile';

@@ -15,6 +15,7 @@ import {
   Phone,
   Settings,
   Shield,
+  StickyNote,
   User,
   Users,
   Activity,
@@ -124,6 +125,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
               path: '/projects',
               icon: FolderKanban,
               matchPrefix: true,
+            },
+            {
+              id: 'self-notes',
+              label: 'Self Notes',
+              path: '/self-notes',
+              icon: StickyNote,
             },
             ...(isEmployeeCornerEnabled
               ? [

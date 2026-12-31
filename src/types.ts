@@ -420,14 +420,68 @@ export interface ChangeLogItem {
   fromValue: string | null;
   toValue: string | null;
   actorId: string | null;
-  at: string;
-  sourceType: string | null;
-  sourceId: string | null;
-  entityType?: string;
-  entityId?: string;
-  action?: string;
-  details?: string;
-  changedBy?: string;
+  actorName?: string | null;
+  actorRole?: string | null;
+  actorAvatarUrl?: string | null;
+  entityType?: string | null;
+  entityId?: string | null;
+  action?: string | null;
+  details?: string | null;
+  changedBy?: string | null;
+  createdAt: string;
+}
+
+export type CompanyReminderScheduleType = 'DAILY' | 'WEEKLY';
+export type CompanyReminderTargetScope = 'ALL' | 'ROLES';
+
+export interface CompanyReminder {
+  id: string;
+  companyId: number;
+  createdById: string | null;
+  createdByName?: string | null;
+  title: string;
+  message: string;
+  scheduleType: CompanyReminderScheduleType | string;
+  timeOfDay: string;
+  daysOfWeek: string;
+  timezone: string;
+  targetScope: CompanyReminderTargetScope | string;
+  targetRoleIds: string[];
+  targetRoleNames?: string[];
+  isActive: boolean;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  lastRunKey: string | null;
+  lastRunStatus: 'SENT' | 'SKIPPED_LATE' | 'FAILED' | string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CompanyReminderPayload {
+  title: string;
+  message: string;
+  scheduleType: CompanyReminderScheduleType;
+  timeOfDay: string;
+  daysOfWeek?: string;
+  timezone?: string;
+  targetScope: CompanyReminderTargetScope;
+  targetRoleIds?: string[];
+  isActive?: boolean;
+}
+
+export interface SelfNote {
+  id: string;
+  title: string;
+  content: string;
+  isPinned: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SelfNotePayload {
+  title?: string;
+  content?: string;
+  isPinned?: boolean;
 }
 
 export interface BudgetHealthData {

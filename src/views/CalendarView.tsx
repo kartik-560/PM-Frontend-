@@ -4,7 +4,8 @@ import { useAuth } from '../context/AuthContext.tsx';
 import { apiFetch } from '../lib/api.ts';
 import { useCalendarEventsQuery, queryKeys } from '../lib/queries.ts';
 import { queryClient } from '../lib/queryClient.ts';
-import { Calendar, Plus, X, Edit2, Trash2, Check, ArrowLeft, Loader2 } from 'lucide-react';
+import { Calendar, Plus, X, Edit2, Trash2, Check, ArrowLeft, Loader2, Megaphone } from 'lucide-react';
+import { CompanyBroadcastsPanel } from '../components/CompanyBroadcastsPanel.tsx';
 
 interface CalendarEvent {
   id: string;
@@ -75,8 +76,9 @@ interface CalendarViewProps {
 }
 
 export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectProject, onBack }) => {
-  const { currentUser, canManageOrgCalendar } = useAuth();
+  const { currentUser, canManageOrgCalendar, canManageCompanyReminders } = useAuth();
   const navigate = useNavigate();
+  const [activeCalendarTab, setActiveCalendarTab] = useState<'calendar' | 'broadcasts'>('calendar');
   const [view, setView] = useState<'month' | 'week' | 'day'>('month');
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedAgendaDate, setSelectedAgendaDate] = useState<Date>(() => new Date());
@@ -874,7 +876,39 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectProject, onB
         </div>
       </div>
 
-      {/* 70/30 Calendar + Agenda Split */}
+      {canManageCompanyReminders && (
+        <div className="inline-flex items-center gap-1 bg-surface-subtle p-1 rounded-xl border border-line">
+          <button
+            type="button"
+            onClick={() => setActiveCalendarTab('calendar')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              activeCalendarTab === 'calendar'
+                ? 'bg-brand text-[var(--theme-on-brand)] shadow-2xs'
+                : 'text-muted hover:text-ink'
+            }`}
+          >
+            <Calendar className="w-3.5 h-3.5" />
+            Calendar &amp; Personal Reminders
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveCalendarTab('broadcasts')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              activeCalendarTab === 'broadcasts'
+                ? 'bg-brand text-[var(--theme-on-brand)] shadow-2xs'
+                : 'text-muted hover:text-ink'
+            }`}
+          >
+            <Megaphone className="w-3.5 h-3.5" />
+            Company Broadcasts
+          </button>
+        </div>
+      )}
+
+      {activeCalendarTab === 'broadcasts' && canManageCompanyReminders ? (
+        <CompanyBroadcastsPanel />
+      ) : (
+      /* 70/30 Calendar + Agenda Split */
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Calendar Grid & Controls (8 cols) */}
         <div className="lg:col-span-8 space-y-4 min-w-0">
@@ -1102,6 +1136,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectProject, onB
           </div>
         </aside>
       </div>
+      )}
 
       {/* Event Type Summary (hidden legacy block replaced by right rail) */}
       <div className="hidden">

@@ -1,4 +1,4 @@
-import { useQuery, QueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, QueryClient } from '@tanstack/react-query';
 import { apiGet, apiFetch } from './api.ts';
 import {
   Project,
@@ -14,6 +14,10 @@ import {
   RoleDefinition,
   User,
   Task,
+  CompanyReminder,
+  CompanyReminderPayload,
+  SelfNote,
+  SelfNotePayload,
 } from '../types.ts';
 
 // ─── Query Key Factory ───────────────────────────────────────────────────────
@@ -27,6 +31,9 @@ export const queryKeys = {
   calendarToday: (userId?: string) => ['calendar-today', userId] as const,
   calendarEvents: (userId?: string, start?: string, end?: string) =>
     ['calendar-events', userId, start, end] as const,
+  companyReminders: (userId?: string) => ['company-reminders', userId] as const,
+  selfNotes: (userId?: string, search?: string) =>
+    search ? (['self-notes', userId, search] as const) : (['self-notes', userId] as const),
 
   // Projects
   projects: (userId?: string, filters?: { search?: string; status?: string; page?: number; limit?: number; sortBy?: string; sortOrder?: string }) =>
@@ -1338,5 +1345,170 @@ export function invalidateTaskQueries(
   qc.invalidateQueries({ queryKey: queryKeys.badges(userId) });
   qc.invalidateQueries({ queryKey: queryKeys.calendarToday(userId) });
   qc.invalidateQueries({ queryKey: ['calendar-events', userId] });
+}
+
+// ─── Company Reminders Hooks ──────────────────────────────────────────────────
+
+export function useCompanyRemindersQuery(userId?: string, enabled = true) {
+  return useQuery<CompanyReminder[]>({
+    queryKey: queryKeys.companyReminders(userId),
+    queryFn: ({ signal }) => apiGet<CompanyReminder[]>('/api/company-reminders', { signal }),
+    enabled: Boolean(userId && enabled),
+    staleTime: 30_000,
+  });
+}
+
+async function parseJsonOrThrow<T>(res: Response, fallbackMsg: string): Promise<T> {
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error((data as any)?.error || fallbackMsg);
+  }
+  return data as T;
+}
+
+export function useCompanyReminderMutations(userId?: string) {
+  const qc = useQueryClient();
+  const invalidate = () => qc.invalidateQueries({ queryKey: queryKeys.companyReminders(userId) });
+
+  const createMutation = useMutation({
+    mutationFn: async (payload: CompanyReminderPayload) => {
+      const res = await apiFetch('/api/company-reminders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      return parseJsonOrThrow<CompanyReminder>(res, 'Failed to create company reminder');
+    },
+    onSuccess: invalidate,
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async ({ id, payload }: { id: string; payload: Partial<CompanyReminderPayload> }) => {
+      const res = await apiFetch(`/api/company-reminders/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      return parseJsonOrThrow<CompanyReminder>(res, 'Failed to update company reminder');
+    },
+    onSuccess: invalidate,
+  });
+
+  const toggleMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await apiFetch(`/api/company-reminders/${id}/toggle`, {
+        method: 'PATCH',
+      });
+      return parseJsonOrThrow<CompanyReminder>(res, 'Failed to toggle company reminder');
+    },
+    onSuccess: invalidate,
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await apiFetch(`/api/company-reminders/${id}`, {
+        method: 'DELETE',
+      });
+      return parseJsonOrThrow<{ deleted: boolean; id: string }>(res, 'Failed to delete company reminder');
+    },
+    onSuccess: invalidate,
+  });
+
+  const testMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await apiFetch(`/api/company-reminders/${id}/test`, {
+        method: 'POST',
+      });
+      return parseJsonOrThrow<{ sent: boolean }>(res, 'Failed to send test reminder');
+    },
+  });
+
+  return {
+    createMutation,
+    updateMutation,
+    toggleMutation,
+    deleteMutation,
+    testMutation,
+  };
+}
+
+// ─── Self Notes Hooks ─────────────────────────────────────────────────────────
+
+export function useSelfNotesQuery(userId?: string, search = '') {
+  const trimmed = search.trim();
+  return useQuery<SelfNote[]>({
+    queryKey: queryKeys.selfNotes(userId, trimmed),
+    queryFn: ({ signal }) => {
+      const qs = trimmed ? `?search=${encodeURIComponent(trimmed)}` : '';
+      return apiGet<SelfNote[]>(`/api/self-notes${qs}`, { signal });
+    },
+    enabled: Boolean(userId),
+    staleTime: 20_000,
+  });
+}
+
+export function useSelfNoteMutations(userId?: string) {
+  const qc = useQueryClient();
+  const invalidate = () => qc.invalidateQueries({ queryKey: ['self-notes', userId] });
+
+  const createMutation = useMutation({
+    mutationFn: async (payload: SelfNotePayload) => {
+      const res = await apiFetch('/api/self-notes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      return parseJsonOrThrow<SelfNote>(res, 'Failed to create note');
+    },
+    onSuccess: invalidate,
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async ({ id, payload }: { id: string; payload: SelfNotePayload }) => {
+      const res = await apiFetch(`/api/self-notes/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      return parseJsonOrThrow<SelfNote>(res, 'Failed to update note');
+    },
+    onMutate: async ({ id, payload }) => {
+      if (payload.isPinned === undefined) return;
+      await qc.cancelQueries({ queryKey: ['self-notes', userId] });
+      const prevQueries = qc.getQueriesData<SelfNote[]>({ queryKey: ['self-notes', userId] });
+      for (const [key, list] of prevQueries) {
+        if (!Array.isArray(list)) continue;
+        qc.setQueryData<SelfNote[]>(
+          key,
+          list.map((n) => (n.id === id ? { ...n, ...payload } : n))
+        );
+      }
+      return { prevQueries };
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.prevQueries) {
+        for (const [key, list] of ctx.prevQueries) {
+          qc.setQueryData(key, list);
+        }
+      }
+    },
+    onSettled: invalidate,
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await apiFetch(`/api/self-notes/${id}`, {
+        method: 'DELETE',
+      });
+      return parseJsonOrThrow<{ deleted: boolean; id: string }>(res, 'Failed to delete note');
+    },
+    onSuccess: invalidate,
+  });
+
+  return {
+    createMutation,
+    updateMutation,
+    deleteMutation,
+  };
 }
 

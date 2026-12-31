@@ -74,6 +74,7 @@ interface AuthContextType {
   hasPermission: (key: string) => boolean;
   canAccessBudget: boolean;
   canManageOrgCalendar: boolean;
+  canManageCompanyReminders: boolean;
   canAssignGeneralTasks: boolean;
   canManageAllGeneralTasks: boolean;
 }
@@ -491,6 +492,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
   const canAccessBudget = Boolean(!isSuperAdmin && (isUnrestricted || isExecutive || roleRank <= 2 || hasPermission('view_budget')));
   const canManageOrgCalendar = Boolean(!isSuperAdmin && (isUnrestricted || isExecutive || hasPermission('manage_calendar')));
+  const canManageCompanyReminders = Boolean(!isSuperAdmin && (isUnrestricted || isExecutive || roleRank <= 2 || hasPermission('manage_company_reminders')));
   const roleLower = String(currentUser?.role || '').trim().toLowerCase();
   const canAssignGeneralTasks = Boolean(
     !isSuperAdmin &&
@@ -547,6 +549,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         hasPermission,
         canAccessBudget,
         canManageOrgCalendar,
+        canManageCompanyReminders,
         canAssignGeneralTasks,
         canManageAllGeneralTasks,
       }}

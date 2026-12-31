@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, Clock, Loader2 } from 'lucide-react';
+import { Bell, Clock, Loader2, Megaphone, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
 import { apiFetch } from '../lib/api.ts';
 import { getSocket } from '../lib/socket.ts';
 import { queryClient } from '../lib/queryClient.ts';
+import { invalidateNotificationQueries } from '../lib/queries.ts';
 
 export interface DueReminder {
   id: string;
@@ -14,6 +15,14 @@ export interface DueReminder {
   reminderDate?: string | null;
 }
 
+export interface CompanyBroadcastEvent {
+  id: string;
+  title: string;
+  message: string;
+  triggeredAt: string;
+  isTest?: boolean;
+}
+
 export const GlobalReminderPopup: React.FC = () => {
   const { currentUser, isSuperAdmin } = useAuth();
   const userId = currentUser?.id;
@@ -21,6 +30,7 @@ export const GlobalReminderPopup: React.FC = () => {
   const [socketReminders, setSocketReminders] = useState<DueReminder[]>([]);
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [dismissingId, setDismissingId] = useState<string | null>(null);
+  const [broadcastQueue, setBroadcastQueue] = useState<CompanyBroadcastEvent[]>([]);
 
   const { data: polledReminders = [] } = useQuery<DueReminder[]>({
     queryKey: ['due-reminders', userId],
@@ -57,12 +67,30 @@ export const GlobalReminderPopup: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['due-reminders', userId] });
     };
 
+    const handleCompanyBroadcast = (payload: CompanyBroadcastEvent) => {
+      if (!payload?.title) return;
+      const item: CompanyBroadcastEvent = {
+        id: `${payload.id || 'bc'}-${payload.triggeredAt || Date.now()}`,
+        title: payload.title,
+        message: payload.message || '',
+        triggeredAt: payload.triggeredAt || new Date().toISOString(),
+        isTest: payload.isTest,
+      };
+      setBroadcastQueue((prev) => {
+        if (prev.some((b) => b.id === item.id)) return prev;
+        return [...prev, item];
+      });
+      invalidateNotificationQueries(queryClient, userId);
+    };
+
     socket.on('reminder:due', handleReminderDue);
     socket.on('reminder:dismissed', handleReminderDismissed);
+    socket.on('company-reminder:triggered', handleCompanyBroadcast);
 
     return () => {
       socket.off('reminder:due', handleReminderDue);
       socket.off('reminder:dismissed', handleReminderDismissed);
+      socket.off('company-reminder:triggered', handleCompanyBroadcast);
     };
   }, [userId, isSuperAdmin]);
 
@@ -85,8 +113,61 @@ export const GlobalReminderPopup: React.FC = () => {
     });
   }, [polledReminders, socketReminders, dismissedIds]);
 
-  if (!userId || isSuperAdmin || activeQueue.length === 0) {
+  const activeBroadcast = broadcastQueue[0];
+
+  if (!userId || isSuperAdmin || (activeQueue.length === 0 && !activeBroadcast)) {
     return null;
+  }
+
+  if (activeQueue.length === 0 && activeBroadcast) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="fixed top-4 right-4 left-4 sm:left-auto z-[120] sm:w-full sm:max-w-sm bg-surface border border-brand/40 rounded-2xl shadow-2xl p-4 space-y-2.5 animate-in slide-in-from-top-3 fade-in duration-200"
+      >
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-brand/15 text-brand flex items-center justify-center shrink-0">
+              <Megaphone className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-brand block">
+                Company Broadcast
+              </span>
+              <h4 className="text-sm font-bold text-ink truncate">{activeBroadcast.title}</h4>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setBroadcastQueue((prev) => prev.slice(1))}
+            aria-label="Dismiss broadcast"
+            className="p-1 rounded-lg text-muted hover:text-ink hover:bg-surface-hover cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        {activeBroadcast.message && (
+          <p className="text-xs text-ink/90 leading-relaxed">{activeBroadcast.message}</p>
+        )}
+        <div className="flex items-center justify-between text-[11px] text-muted pt-1 border-t border-line/70">
+          <span>
+            {new Date(activeBroadcast.triggeredAt).toLocaleTimeString(undefined, {
+              hour: 'numeric',
+              minute: '2-digit',
+              timeZoneName: 'short',
+            })}
+          </span>
+          <button
+            type="button"
+            onClick={() => setBroadcastQueue((prev) => prev.slice(1))}
+            className="text-brand font-semibold hover:underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      </div>
+    );
   }
 
   const currentReminder = activeQueue[0];
