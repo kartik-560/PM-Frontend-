@@ -10,9 +10,6 @@ import {
   NotificationItem,
   DocumentItem,
   BudgetHealthData,
-  Baseline,
-  BaselineComparison,
-  ApprovalRequest,
   ChangeLogItem,
   RoleDefinition,
   User,
@@ -51,10 +48,6 @@ export const queryKeys = {
     ['project-documents', userId, projectId] as const,
   projectBudget: (userId?: string, projectId?: string) =>
     ['project-budget', userId, projectId] as const,
-  projectBaselines: (userId?: string, projectId?: string) =>
-    ['project-baselines', userId, projectId] as const,
-  projectApprovals: (userId?: string, projectId?: string) =>
-    ['project-approvals', userId, projectId] as const,
   projectChangeLog: (userId?: string, projectId?: string) =>
     ['project-changelog', userId, projectId] as const,
   portfolioCeo: (userId?: string) => ['portfolio-ceo', userId] as const,
@@ -88,12 +81,6 @@ export const queryKeys = {
     filters ? (['risks', userId, filters] as const) : (['risks', userId] as const),
   risksSummary: (userId?: string, projectId?: string) =>
     ['risks-summary', userId, projectId] as const,
-
-  // Approvals
-  approvals: (userId?: string, filters?: ApprovalFilterParams) =>
-    filters ? (['approvals', userId, filters] as const) : (['approvals', userId] as const),
-  approvalsSummary: (userId?: string, projectId?: string) =>
-    ['approvals-summary', userId, projectId] as const,
 
   // Notifications
   notifications: (userId?: string, unreadOnly?: boolean, page?: number, limit?: number) =>
@@ -397,33 +384,6 @@ export interface RiskSummaryResponse {
   mediumRiskCount: number;
   lowRiskCount: number;
   staleCount: number;
-}
-
-export interface ApprovalFilterParams {
-  filter?: string;
-  projectId?: string;
-  type?: string;
-  state?: string;
-  page?: number;
-  limit?: number;
-}
-
-export interface PaginatedApprovalsResponse {
-  approvals: ApprovalRequest[];
-  pagination: {
-    total: number;
-    page: number;
-    limit: number;
-    totalPages: number;
-  };
-}
-
-export interface ApprovalSummaryResponse {
-  total: number;
-  pendingCount: number;
-  approvedCount: number;
-  rejectedCount: number;
-  actionableCount: number;
 }
 
 export interface LeaveSummaryResponse {
@@ -1054,85 +1014,6 @@ export function useProjectBudgetQuery(projectId?: string, userId?: string) {
 }
 
 /**
- * 16. Project Baselines
- * Stale time: 30s, GC time: 5 min
- */
-export function useProjectBaselinesQuery(projectId?: string, userId?: string) {
-  return useQuery<{ baselines: Baseline[]; comparison: BaselineComparison }>({
-    queryKey: queryKeys.projectBaselines(userId, projectId),
-    queryFn: async ({ signal }) => {
-      const [blData, compData] = await Promise.all([
-        apiGet<Baseline[]>(`/api/projects/${projectId}/baselines`, { signal }),
-        apiGet<BaselineComparison>(`/api/projects/${projectId}/baselines/compare`, { signal }),
-      ]);
-      return { baselines: blData || [], comparison: compData };
-    },
-    enabled: !!userId && !!projectId,
-    staleTime: 30_000,
-    gcTime: 5 * 60_000,
-  });
-}
-
-/**
- * 17. Project Approvals
- * Stale time: 20s, GC time: 3 min
- */
-/**
- * 17. Project Approvals
- * Stale time: 20s, GC time: 3 min
- */
-export function useProjectApprovalsQuery(projectId?: string, userId?: string) {
-  return useQuery<ApprovalRequest[]>({
-    queryKey: queryKeys.projectApprovals(userId, projectId),
-    queryFn: async ({ signal }) => {
-      return apiGet<ApprovalRequest[]>(`/api/approvals/project/${projectId}`, { signal });
-    },
-    enabled: !!userId && !!projectId,
-    staleTime: 20_000,
-    gcTime: 3 * 60_000,
-  });
-}
-
-/**
- * 17b. Approvals List (Global / Cross-Project)
- */
-export function useApprovalsQuery(userId?: string, filters?: ApprovalFilterParams) {
-  return useQuery<ApprovalRequest[]>({
-    queryKey: queryKeys.approvals(userId, filters),
-    queryFn: async ({ signal }) => {
-      const params = new URLSearchParams();
-      if (filters?.filter) params.set('filter', filters.filter);
-      if (filters?.projectId && filters.projectId !== 'ALL') params.set('projectId', filters.projectId);
-      if (filters?.type && filters.type !== 'ALL') params.set('type', filters.type);
-      if (filters?.state && filters.state !== 'ALL') params.set('state', filters.state);
-      const qs = params.toString();
-      return apiGet<ApprovalRequest[]>(`/api/approvals${qs ? `?${qs}` : ''}`, { signal });
-    },
-    enabled: !!userId,
-    staleTime: 20_000,
-    gcTime: 3 * 60_000,
-  });
-}
-
-/**
- * 17c. Approvals Summary Aggregates
- */
-export function useApprovalsSummaryQuery(userId?: string, projectId?: string) {
-  return useQuery<ApprovalSummaryResponse>({
-    queryKey: queryKeys.approvalsSummary(userId, projectId),
-    queryFn: async ({ signal }) => {
-      const params = new URLSearchParams();
-      if (projectId && projectId !== 'ALL') params.set('projectId', projectId);
-      const qs = params.toString();
-      return apiGet<ApprovalSummaryResponse>(`/api/approvals/summary${qs ? `?${qs}` : ''}`, { signal });
-    },
-    enabled: !!userId,
-    staleTime: 20_000,
-    gcTime: 3 * 60_000,
-  });
-}
-
-/**
  * 18. Project Change Log
  * Stale time: 30s, GC time: 5 min
  */
@@ -1279,8 +1160,6 @@ export function invalidateProjectQueries(
     issues?: boolean;
     risks?: boolean;
     budget?: boolean;
-    baselines?: boolean;
-    approvals?: boolean;
     documents?: boolean;
     statusOverride?: boolean;
     members?: boolean;
@@ -1355,22 +1234,6 @@ export function invalidateProjectQueries(
     qc.invalidateQueries({ queryKey: ['portfolio-summary', userId] });
   }
 
-  // Baselines affect baselines tab
-  if (options?.baselines && projectId) {
-    qc.invalidateQueries({ queryKey: queryKeys.projectBaselines(userId, projectId) });
-  }
-
-  // Approvals affect approvals tab, dashboard alerts, badges
-  if (options?.approvals) {
-    if (projectId) {
-      qc.invalidateQueries({ queryKey: queryKeys.projectApprovals(userId, projectId) });
-    }
-    qc.invalidateQueries({ queryKey: ['approvals', userId] });
-    qc.invalidateQueries({ queryKey: ['approvals-summary', userId] });
-    qc.invalidateQueries({ queryKey: queryKeys.alerts(userId) });
-    qc.invalidateQueries({ queryKey: queryKeys.badges(userId) });
-  }
-
   // Documents affect documents tab
   if (options?.documents && projectId) {
     qc.invalidateQueries({ queryKey: queryKeys.projectDocuments(userId, projectId) });
@@ -1436,19 +1299,6 @@ export function invalidateLeaveQueries(qc: QueryClient, userId?: string) {
   qc.invalidateQueries({ queryKey: ['leave-summary', userId] });
   qc.invalidateQueries({ queryKey: ['workload', userId] });
   qc.invalidateQueries({ queryKey: ['workload-summary', userId] });
-}
-
-/**
- * Invalidate approval queries.
- */
-export function invalidateApprovalQueries(qc: QueryClient, userId?: string, projectId?: string) {
-  qc.invalidateQueries({ queryKey: ['approvals', userId] });
-  qc.invalidateQueries({ queryKey: ['approvals-summary', userId] });
-  qc.invalidateQueries({ queryKey: queryKeys.alerts(userId) });
-  qc.invalidateQueries({ queryKey: queryKeys.badges(userId) });
-  if (projectId) {
-    qc.invalidateQueries({ queryKey: queryKeys.projectApprovals(userId, projectId) });
-  }
 }
 
 /**

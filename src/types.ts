@@ -90,7 +90,6 @@ export interface Task {
   completedDates?: string[];
   state: TaskState;
   dependsOn: string | null;
-  isBaselined: boolean;
   isPrivate?: boolean;
   hasRiskFlag: boolean;
   riskFlagReason: string | null;
@@ -116,16 +115,6 @@ export interface Phase {
   order: number;
   isArchived: boolean;
   tasks: Task[];
-}
-
-export interface Milestone {
-  id: string;
-  projectId: string;
-  title: string;
-  baselineDate: string;
-  forecastDate: string;
-  actualDate: string | null;
-  isBaselined: boolean;
 }
 
 export interface IssueAttachment {
@@ -238,7 +227,6 @@ export interface ProjectMetrics {
   hasHighRiskOpen: boolean;
   totalTasks: number;
   completedTasks: number;
-  nextMilestone: Milestone | null;
   summary?: {
     total: number;
     done: number;
@@ -248,8 +236,6 @@ export interface ProjectMetrics {
     openIssues: number;
     criticalIssues: number;
     openRisks: number;
-    overdueMilestones: number;
-    pendingApprovals: number;
   };
 }
 
@@ -266,11 +252,9 @@ export interface Project {
   contingency: number;
   spendToDate: number;
   statusOverride: string | null;
-  baselineId: string | null;
   logoUrl?: string | null;
   createdAt: string;
   phases: Phase[];
-  milestones: Milestone[];
   issues: Issue[];
   risks: Risk[];
   memberships?: Array<{ role: string; user: User }>;
@@ -384,107 +368,6 @@ export interface ProjectChatOverview {
   groupConversation: ChatConversationMeta;
   directConversations: ChatConversationMeta[];
   members: User[];
-}
-
-export interface ApprovalRequest {
-  id: string;
-  projectId: string;
-  type: 'Budget' | 'Timeline' | 'Scope';
-  summary: string;
-  detail: string;
-  impact: string;
-  requestedBy: string;
-  approverId: string;
-  state: 'Pending' | 'Approved' | 'Sent back';
-  requestedAt: string;
-  decidedAt: string | null;
-  decisionNote: string | null;
-  payload: string | null;
-  version: number;
-  previousRequestId: string | null;
-  project?: { id: string; name: string; ownerId?: string; sponsor?: string };
-  requester?: { id: string; name: string; role: Role; avatarUrl?: string | null };
-  approver?: { id: string; name: string; role: Role; avatarUrl?: string | null };
-}
-
-export interface BaselineSnapshot {
-  version: number;
-  capturedAt: string;
-  project: {
-    id: string;
-    name: string;
-    startDate: string;
-    endDate: string;
-    plannedBudget: number;
-    contingency: number;
-  };
-  phases: Array<{
-    id: string;
-    name: string;
-    plannedStart: string;
-    plannedEnd: string;
-    plannedBudget: number;
-    taskCount: number;
-    tasks: Array<{
-      id: string;
-      title: string;
-      plannedStart: string;
-      plannedEnd: string;
-      plannedHours: number;
-      assigneeId: string | null;
-    }>;
-  }>;
-  milestones: Array<{
-    id: string;
-    title: string;
-    baselineDate: string;
-    forecastDate: string;
-  }>;
-}
-
-export interface Baseline {
-  id: string;
-  projectId: string;
-  name: string;
-  version: number;
-  approvedBy: string;
-  approvedAt: string;
-  dataSnapshot: string;
-  createdAt: string;
-}
-
-export interface BaselineComparison {
-  hasBaseline: boolean;
-  message?: string;
-  baseline?: {
-    id: string;
-    name: string;
-    version: number;
-    approvedBy: string;
-    approvedAt: string;
-  };
-  milestones: Array<{
-    id: string;
-    title: string;
-    baselineDate: string;
-    forecastDate: string;
-    actualDate: string | null;
-    slippageDays: number;
-    slippageWeeks: number;
-    isSlipped: boolean;
-  }>;
-  unbaselinedTasksCount: number;
-  unbaselinedTasks: Task[];
-  hoursComparison: {
-    baselinedHours: number;
-    currentHours: number;
-    deltaHours: number;
-  };
-  budgetComparison: {
-    baselinedBudget: number;
-    currentBudget: number;
-    deltaBudget: number;
-  };
 }
 
 export interface DocumentVersion {

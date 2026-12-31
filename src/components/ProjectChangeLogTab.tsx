@@ -54,8 +54,6 @@ export const ProjectChangeLogTab: React.FC<ProjectChangeLogTabProps> = ({ projec
   const getSourceBadgeStyle = (src?: string | null) => {
     const s = (src || '').toUpperCase();
     if (s.includes('STATUS')) return 'bg-[#FEF6F3] text-brand-hover border-accent-border';
-    if (s.includes('BASELINE')) return 'bg-[#EBF2EB] text-[#2D5A34] border-[#C6DEC7]';
-    if (s.includes('APPROVAL')) return 'bg-[#FFF8E6] text-[#B45309] border-[#FDE68A]';
     if (s.includes('TASK')) return 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]';
     return 'bg-surface-subtle text-muted border-line';
   };
@@ -67,7 +65,7 @@ export const ProjectChangeLogTab: React.FC<ProjectChangeLogTabProps> = ({ projec
         <div className="min-w-0">
           <h3 className="font-display font-bold text-sm sm:text-base text-ink">Governance Change Log</h3>
           <p className="text-xs text-muted">
-            Immutable chronological audit log of status overrides, charter adjustments, and baseline decisions
+            Immutable chronological audit log of status overrides, charter adjustments, and task changes
           </p>
         </div>
 
@@ -76,8 +74,6 @@ export const ProjectChangeLogTab: React.FC<ProjectChangeLogTabProps> = ({ projec
           {[
             { id: 'ALL', label: 'All Events' },
             { id: 'STATUS', label: 'Status' },
-            { id: 'BASELINE', label: 'Baselines' },
-            { id: 'APPROVAL', label: 'Approvals' },
             { id: 'TASK', label: 'Tasks' },
           ].map((pill) => (
             <button

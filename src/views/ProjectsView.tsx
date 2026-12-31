@@ -9,7 +9,6 @@ import {
   Calendar,
   UserCheck,
   AlertOctagon,
-  Milestone as MilestoneIcon,
   Search,
   Filter,
   ArrowRight,
@@ -391,12 +390,6 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({ onSelectProject }) =
                     {subProjectsCount > 0 && (
                       <span className="text-[11px] text-muted">
                         {subProjectsCount} {subProjectsCount === 1 ? 'module' : 'modules'}
-                      </span>
-                    )}
-                    {metrics.nextMilestone && (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-muted truncate max-w-[100px]">
-                        <MilestoneIcon className="w-3 h-3 text-accent shrink-0" />
-                        {metrics.nextMilestone.title}
                       </span>
                     )}
                     <ArrowRight className="w-3.5 h-3.5 text-muted group-hover:text-ink group-hover:translate-x-0.5 transition-all" />

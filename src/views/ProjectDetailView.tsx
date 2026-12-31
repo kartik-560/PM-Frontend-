@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext.tsx';
 import { apiFetch, apiUrl } from '../lib/api.ts';
 import { useUsersListQuery, invalidateProjectQueries, useProjectDetailQuery, useProjectSubProjectsQuery, useProjectMemberCandidatesQuery, queryKeys } from '../lib/queries.ts';
 import { queryClient } from '../lib/queryClient.ts';
-import { Project, Phase, Task, Issue, IssueState, Risk, Milestone, QualityCheck, IssueAttachment, SubProject, SubProjectType } from '../types.ts';
+import { Project, Phase, Task, Issue, IssueState, Risk, QualityCheck, IssueAttachment, SubProject, SubProjectType } from '../types.ts';
 import { StatusBadge, PriorityBadge, SeverityBadge, TaskStateBadge } from '../components/StatusBadge.tsx';
 import { RaiseIssueModal } from '../components/RaiseIssueModal.tsx';
 import { IssueEvidenceViewer } from '../components/IssueEvidenceViewer.tsx';
@@ -12,8 +12,6 @@ import { exportIssuesToExcel } from '../services/issueExportService.ts';
 import { MultiAssigneeSelect, AssignableUserOption } from '../components/MultiAssigneeSelect.tsx';
 import { ProjectChatTab } from '../components/ProjectChatTab.tsx';
 import { ProjectBudgetTab } from '../components/ProjectBudgetTab.tsx';
-import { ProjectApprovalsTab } from '../components/ProjectApprovalsTab.tsx';
-import { ProjectBaselinesTab } from '../components/ProjectBaselinesTab.tsx';
 import { ProjectDocumentsTab } from '../components/ProjectDocumentsTab.tsx';
 import { ProjectChangeLogTab } from '../components/ProjectChangeLogTab.tsx';
 import { ProjectLogoBadge } from '../components/ProjectLogoBadge.tsx';
@@ -40,7 +38,6 @@ import {
   CheckCircle2,
   AlertCircle,
   AlertTriangle,
-  Milestone as MilestoneIcon,
   Plus,
   Edit2,
   Trash2,
@@ -289,10 +286,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     | 'phases'
     | 'issues'
     | 'risks'
-    | 'milestones'
     | 'budget'
-    | 'approvals'
-    | 'baselines'
     | 'documents'
     | 'chat'
     | 'changelog'
@@ -511,11 +505,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const [reopenIssueId, setReopenIssueId] = useState<string | null>(null);
   const [reopenComment, setReopenComment] = useState('');
 
-  const [showNewMilestoneModal, setShowNewMilestoneModal] = useState(false);
-  const [newMilestoneTitle, setNewMilestoneTitle] = useState('');
-  const [newMilestoneBaseline, setNewMilestoneBaseline] = useState('');
-  const [newMilestoneForecast, setNewMilestoneForecast] = useState('');
-
   const [expandedTasks, setExpandedTasks] = useState<Record<string, boolean>>({});
   const [submitting, setSubmitting] = useState(false);
   const [deletingPhaseId, setDeletingPhaseId] = useState<string | null>(null);
@@ -536,8 +525,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       issues?: boolean;
       risks?: boolean;
       budget?: boolean;
-      baselines?: boolean;
-      approvals?: boolean;
       documents?: boolean;
       statusOverride?: boolean;
       members?: boolean;
@@ -560,8 +547,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
       setError(null);
       setNewPhaseStart((prev) => prev || getLocalTodayString());
       setNewPhaseEnd((prev) => prev || detailData.endDate.slice(0, 10));
-      setNewMilestoneBaseline((prev) => prev || detailData.startDate.slice(0, 10));
-      setNewMilestoneForecast((prev) => prev || detailData.startDate.slice(0, 10));
     } else if (detailError) {
       setError((detailError as Error).message || 'Failed to load project details');
       setLoading(false);
@@ -2039,124 +2024,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
     }
   };
 
-  // CREATE MILESTONE
-  const handleCreateMilestone = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newMilestoneTitle.trim() || !newMilestoneBaseline || !newMilestoneForecast) {
-      showToast('error', 'All milestone fields are required');
-      return;
-    }
-    if (submittingRef.current || submitting) return;
-    submittingRef.current = true;
-    setSubmitting(true);
-    try {
-      const res = await apiFetch('/api/milestones', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          projectId,
-          title: newMilestoneTitle.trim(),
-          baselineDate: newMilestoneBaseline,
-          forecastDate: newMilestoneForecast,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to create milestone');
-
-      // Immediate local state update
-      setProject((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          milestones: [...(prev.milestones || []), data].sort(
-            (a, b) => new Date(a.forecastDate).getTime() - new Date(b.forecastDate).getTime()
-          ),
-        };
-      });
-
-      showToast('success', `Milestone "${newMilestoneTitle}" added`);
-      setShowNewMilestoneModal(false);
-      setNewMilestoneTitle('');
-      fetchProject(false, { tasks: true });
-    } catch (err: any) {
-      showToast('error', err.message);
-    } finally {
-      submittingRef.current = false;
-      setSubmitting(false);
-    }
-  };
-
-  const [updatingMilestoneId, setUpdatingMilestoneId] = useState<string | null>(null);
-
-  // Complete or revert milestone (CEO, CTO, and Project Owner)
-  const handleToggleMilestoneAchieved = async (milestoneId: string, achieve: boolean) => {
-    if (!canManageMilestones) {
-      showToast('error', 'You do not have permission to update milestones.');
-      return;
-    }
-    setUpdatingMilestoneId(milestoneId);
-    try {
-      const actualDate = achieve ? new Date().toISOString() : null;
-      const res = await apiFetch(`/api/milestones/${milestoneId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ actualDate }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to update milestone status');
-
-      // Optimistic update
-      setProject((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          milestones: (prev.milestones || []).map((m) =>
-            m.id === milestoneId ? { ...m, actualDate: data.actualDate } : m
-          ),
-        };
-      });
-
-      showToast('success', achieve ? 'Milestone marked as Achieved!' : 'Milestone reverted to Pending.');
-      fetchProject(false, { tasks: true });
-    } catch (err: any) {
-      showToast('error', err.message);
-    } finally {
-      setUpdatingMilestoneId(null);
-    }
-  };
-
-  // Delete milestone (CEO, CTO, and Project Owner)
-  const handleDeleteMilestone = async (milestoneId: string, title: string) => {
-    if (!canManageMilestones) {
-      showToast('error', 'You do not have permission to delete milestones.');
-      return;
-    }
-    if (!window.confirm(`Are you sure you want to delete milestone "${title}"?`)) return;
-    setUpdatingMilestoneId(milestoneId);
-    try {
-      const res = await apiFetch(`/api/milestones/${milestoneId}`, { method: 'DELETE' });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || 'Failed to delete milestone');
-      }
-
-      setProject((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          milestones: (prev.milestones || []).filter((m) => m.id !== milestoneId),
-        };
-      });
-
-      showToast('success', 'Milestone deleted');
-      fetchProject(false, { tasks: true });
-    } catch (err: any) {
-      showToast('error', err.message);
-    } finally {
-      setUpdatingMilestoneId(null);
-    }
-  };
-
   if (loading) {
     return (
       <div className="space-y-4 pb-24">
@@ -2187,8 +2054,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   const canAssignOthers = Boolean(isUnrestricted || autoAddToProjects || isActualProjectOwner);
   const hasManagementRank = (currentUser?.roleDefinition?.rank ?? 99) <= 2;
   const canManage = isCEO || isUnrestricted || isCTO || hasManagementRank || isActualProjectOwner;
-  // CEO, CTO, and actual project owner have full control over milestones
-  const canManageMilestones = canManage;
   // Any authenticated project member can create tasks (Employee, ProjectOwner, CTO, CEO)
   const isProjectMember = project.memberships?.some((m) => m.user.id === currentUser?.id) ?? false;
   const isCurrentUserMember = Boolean(
@@ -2536,14 +2401,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           metrics.summary?.criticalIssues ??
           project.issues.filter((i) => (i.severity === 'Critical' || i.severity === 'Major') && i.state !== 'Closed').length;
         const openRisksCount = metrics.summary?.openRisks ?? project.risks.filter((r) => !r.closedAt).length;
-        const overdueMilestonesCount =
-          metrics.summary?.overdueMilestones ??
-          project.milestones.filter((m) => {
-            if (m.actualDate) return false;
-            const fc = toLocalDayString(m.forecastDate);
-            return Boolean(fc && fc < todayStr);
-          }).length;
-        const pendingApprovalsCount = metrics.summary?.pendingApprovals ?? 0;
 
         const endDay = toLocalDayString(project.endDate);
         let daysDelta = 0;
@@ -2589,7 +2446,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 </span>
               </div>
               <div className="text-[11px] text-muted tabular-nums">
-                {overdueTasksCount} overdue {overdueTasksCount === 1 ? 'task' : 'tasks'} &middot; {overdueMilestonesCount} overdue {overdueMilestonesCount === 1 ? 'milestone' : 'milestones'}
+                {overdueTasksCount} overdue {overdueTasksCount === 1 ? 'task' : 'tasks'}
               </div>
             </div>
 
@@ -2616,7 +2473,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
               </div>
             </button>
 
-            {/* 4. Budget or Risk-Flagged & Approvals */}
+            {/* 4. Budget or Risk-Flagged */}
             {hasBudget ? (
               <button
                 type="button"
@@ -2638,14 +2495,14 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             ) : (
               <div className="crest-surface rounded-xl p-3.5 space-y-1">
                 <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted">
-                  <span>Flagged &amp; Approvals</span>
+                  <span>Risk-Flagged Tasks</span>
                   <Flag className={`w-3.5 h-3.5 ${riskFlaggedCount > 0 ? 'text-amber-500' : 'text-muted'}`} />
                 </div>
                 <div className="text-xl font-bold text-ink tabular-nums">
                   {riskFlaggedCount} Risk-Flagged
                 </div>
                 <div className="text-[11px] text-muted tabular-nums">
-                  {pendingApprovalsCount} Pending {pendingApprovalsCount === 1 ? 'Approval' : 'Approvals'}
+                  {openRisksCount} Open {openRisksCount === 1 ? 'Risk' : 'Risks'}
                 </div>
               </div>
             )}
@@ -2660,10 +2517,7 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
           { key: 'overview', label: 'Overview' },
           { key: 'issues', label: 'Issues', count: project.issues.filter((i) => i.state !== 'Closed').length },
           { key: 'risks', label: 'Risks', count: project.risks.filter((r) => !r.closedAt).length },
-          { key: 'milestones', label: 'Milestones', count: project.milestones.length },
           ...(canAccessBudget ? [{ key: 'budget', label: 'Budget' }] : []),
-          { key: 'approvals', label: 'Approvals' },
-          { key: 'baselines', label: 'Baselines' },
           { key: 'documents', label: 'Documents' },
           { key: 'chat', label: 'Discussion' },
           { key: 'changelog', label: 'Change Log' },
@@ -2709,20 +2563,12 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                   icon: AlertTriangle,
                   count: project.risks.filter((r) => !r.closedAt).length,
                 },
-                {
-                  key: 'milestones',
-                  label: 'Milestones',
-                  icon: MilestoneIcon,
-                  count: project.milestones.length,
-                },
               ],
             },
             {
               group: 'Governance',
               items: [
                 ...(canAccessBudget ? [{ key: 'budget', label: 'Budget', icon: DollarSign }] : []),
-                { key: 'approvals', label: 'Approvals', icon: ShieldCheck },
-                { key: 'baselines', label: 'Baselines', icon: Archive },
                 { key: 'documents', label: 'Documents', icon: Paperclip },
               ],
             },
@@ -3499,11 +3345,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                                                 >
                                                   <Lock className="w-2.5 h-2.5" />
                                                   Private
-                                                </span>
-                                              )}
-                                              {!task.isBaselined && (
-                                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E]">
-                                                  Post-baseline
                                                 </span>
                                               )}
                                               {normalizeTaskFrequencyLabel(task.frequency) === 'DAILY' && (
@@ -4909,142 +4750,12 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             </div>
           )}
 
-          {/* TAB 5: MILESTONES */}
-          {activeTab === 'milestones' && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="font-display text-lg font-bold text-ink">
-                  Milestones ({project.milestones.length})
-                </h3>
-                {canManageMilestones && (
-                  <button
-                    id="add-milestone-btn"
-                    onClick={() => setShowNewMilestoneModal(true)}
-                    className="px-3.5 py-2 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer min-h-[44px]"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    Add Milestone
-                  </button>
-                )}
-              </div>
-
-              <div className="space-y-3">
-                {project.milestones.length === 0 ? (
-                  <div className="crest-surface rounded-2xl p-8 sm:p-10 text-center space-y-2.5">
-                    <div className="w-11 h-11 rounded-xl bg-accent-soft border border-accent-border flex items-center justify-center mx-auto text-accent">
-                      <MilestoneIcon className="w-5 h-5" />
-                    </div>
-                    <h4 className="font-display text-sm font-semibold text-ink">
-                      No milestones added yet
-                    </h4>
-                    <p className="text-xs text-muted max-w-md mx-auto">
-                      Milestones track key project checkpoints, baseline dates, and delivery progress.
-                    </p>
-                    {canManageMilestones && (
-                      <div className="pt-1">
-                        <button
-                          type="button"
-                          onClick={() => setShowNewMilestoneModal(true)}
-                          className="crest-btn-primary px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          Add First Milestone
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  project.milestones.map((m) => {
-                    const isAchieved = !!m.actualDate;
-                    return (
-                      <div
-                        key={m.id}
-                        className="p-4 rounded-2xl bg-surface border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
-                      >
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            <MilestoneIcon className="w-4 h-4 text-accent" />
-                            <h4 className="font-bold text-sm text-ink">{m.title}</h4>
-                            {isAchieved ? (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EBF2EB] text-[#2D5A34]">
-                                Achieved
-                              </span>
-                            ) : (
-                              <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-surface-subtle text-muted">
-                                Pending
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-xs text-muted">
-                            Baseline: {new Date(m.baselineDate).toLocaleDateString()} · Forecast:{' '}
-                            {new Date(m.forecastDate).toLocaleDateString()}
-                            {m.actualDate && (
-                              <span className="text-[#2D5A34] font-semibold"> · Actual: {new Date(m.actualDate).toLocaleDateString()}</span>
-                            )}
-                          </div>
-                        </div>
-
-                        {canManageMilestones && (
-                          <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
-                            {isAchieved ? (
-                              <button
-                                id={`revert-milestone-${m.id}`}
-                                onClick={() => handleToggleMilestoneAchieved(m.id, false)}
-                                disabled={updatingMilestoneId === m.id}
-                                className="px-3 py-1.5 rounded-xl border border-line hover:bg-surface-subtle text-muted hover:text-ink text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 min-h-[36px]"
-                                title="Revert milestone status to pending"
-                              >
-                                <RotateCcw className="w-3.5 h-3.5" />
-                                Revert to Pending
-                              </button>
-                            ) : (
-                              <button
-                                id={`achieve-milestone-${m.id}`}
-                                onClick={() => handleToggleMilestoneAchieved(m.id, true)}
-                                disabled={updatingMilestoneId === m.id}
-                                className="px-3.5 py-1.5 rounded-xl bg-[#2D5A34] hover:bg-[#234729] text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer disabled:opacity-50 min-h-[36px]"
-                                title="Mark milestone as achieved today"
-                              >
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                                Mark Achieved
-                              </button>
-                            )}
-
-                            <button
-                              id={`delete-milestone-${m.id}`}
-                              onClick={() => handleDeleteMilestone(m.id, m.title)}
-                              disabled={updatingMilestoneId === m.id}
-                              className="p-2 rounded-xl text-[#A0988A] hover:text-[#B93815] hover:bg-[#FDF2F0] transition-colors cursor-pointer disabled:opacity-50"
-                              title="Delete milestone"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* TAB 6: BUDGET */}
+          {/* TAB 5: BUDGET */}
           {activeTab === 'budget' && canAccessBudget && (
             <ProjectBudgetTab projectId={project.id} projectName={project.name} />
           )}
 
-          {/* TAB 7: APPROVAL REQUESTS */}
-          {activeTab === 'approvals' && (
-            <ProjectApprovalsTab projectId={project.id} projectName={project.name} projectOwnerId={project.ownerId} />
-          )}
-
-          {/* TAB 8: BASELINES & PLAN VS ACTUAL */}
-          {activeTab === 'baselines' && (
-            <ProjectBaselinesTab projectId={project.id} projectName={project.name} />
-          )}
-
-          {/* TAB 9: DOCUMENTS VAULT */}
+          {/* TAB 6: DOCUMENTS VAULT */}
           {activeTab === 'documents' && (
             <ProjectDocumentsTab projectId={project.id} projectName={project.name} />
           )}
@@ -6196,91 +5907,6 @@ export const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
                 >
                   {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>{submitting ? 'Saving...' : 'Save Risk'}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: NEW MILESTONE */}
-      {showNewMilestoneModal && (
-        <div
-          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
-          onClick={() => setShowNewMilestoneModal(false)}
-        >
-          <div
-            className="w-full max-w-md bg-surface rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl border-t sm:border border-line space-y-4 max-h-[92vh] sm:max-h-[90vh] overflow-y-auto animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="w-12 h-1.5 bg-line-strong rounded-full mx-auto sm:hidden" />
-            <div className="flex items-center justify-between">
-              <h4 className="font-display text-lg font-bold text-ink">Add Project Milestone</h4>
-              <button
-                onClick={() => setShowNewMilestoneModal(false)}
-                className="p-2 text-gray-500 hover:text-black rounded-xl hover:bg-surface-subtle min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <p className="text-xs text-muted">
-              Milestone date must fall within the project start (
-              {new Date(project.startDate).toLocaleDateString()}) and end (
-              {new Date(project.endDate).toLocaleDateString()}) dates.
-            </p>
-            <form onSubmit={handleCreateMilestone} className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-ink mb-1">
-                  Milestone Title <span className="text-red-500">*</span>
-                </label>
-                <input
-                  required
-                  type="text"
-                  value={newMilestoneTitle}
-                  onChange={(e) => setNewMilestoneTitle(e.target.value)}
-                  placeholder="e.g. Factory Acceptance Test (FAT)"
-                  className="w-full p-2.5 rounded-xl border border-line-strong text-sm min-h-[44px]"
-                />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-xs font-semibold text-ink mb-1">Baseline Date</label>
-                  <input
-                    required
-                    type="date"
-                    value={newMilestoneBaseline}
-                    onChange={(e) => setNewMilestoneBaseline(e.target.value)}
-                    className="w-full p-2.5 rounded-xl border border-line-strong text-sm min-h-[44px]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-ink mb-1">Forecast Date</label>
-                  <input
-                    required
-                    type="date"
-                    value={newMilestoneForecast}
-                    onChange={(e) => setNewMilestoneForecast(e.target.value)}
-                    className="w-full p-2.5 rounded-xl border border-line-strong text-sm min-h-[44px]"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowNewMilestoneModal(false)}
-                  disabled={submitting}
-                  className="px-4 py-2.5 rounded-full text-xs font-semibold bg-surface-subtle hover:bg-surface-hover min-h-[44px] cursor-pointer flex-1 sm:flex-none disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-5 py-2.5 rounded-lg text-xs font-semibold bg-brand text-white hover:bg-brand-hover min-h-[44px] shadow-xs cursor-pointer active:scale-95 flex items-center justify-center gap-2 flex-1 sm:flex-none disabled:opacity-60 disabled:cursor-not-allowed"
-                >
-                  {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{submitting ? 'Adding...' : 'Save Milestone'}</span>
                 </button>
               </div>
             </form>

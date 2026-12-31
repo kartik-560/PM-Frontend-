@@ -14,12 +14,10 @@ interface CalendarEvent {
   allDay: boolean;
   color: string;
   extendedProps: {
-    type: 'task' | 'milestone' | 'approval' | 'risk' | 'issue' | 'reminder' | 'holiday' | 'org_event';
+    type: 'task' | 'risk' | 'issue' | 'reminder' | 'holiday' | 'org_event';
     projectId?: string;
     projectName?: string;
     taskId?: string;
-    milestoneId?: string;
-    approvalId?: string;
     riskId?: string;
     issueId?: string;
     reminderId?: string;
@@ -148,16 +146,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onSelectProject, onB
           onSelectProject(extendedProps.projectId, 'tasks');
         } else if (extendedProps.taskId) {
           navigate('/general-tasks');
-        }
-        break;
-      case 'milestone':
-        if (extendedProps.projectId) {
-          onSelectProject(extendedProps.projectId, 'milestones');
-        }
-        break;
-      case 'approval':
-        if (extendedProps.projectId) {
-          onSelectProject(extendedProps.projectId, 'approvals');
         }
         break;
       case 'risk':

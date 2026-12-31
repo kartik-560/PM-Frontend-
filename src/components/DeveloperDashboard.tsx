@@ -450,7 +450,7 @@ export const DeveloperDashboard: React.FC<DeveloperDashboardProps> = ({
           <div className="divide-y divide-line flex-1">
             {upcomingDeadlines.length === 0 ? (
               <div className="p-8 text-center text-xs text-muted">
-                No upcoming task or milestone deadlines.
+                No upcoming task deadlines.
               </div>
             ) : (
               upcomingDeadlines.map((item) => (
@@ -458,14 +458,14 @@ export const DeveloperDashboard: React.FC<DeveloperDashboardProps> = ({
                   key={item.id}
                   onClick={() =>
                     item.projectId
-                      ? onSelectProject(item.projectId, item.kind === 'milestone' ? 'milestones' : 'phases')
+                      ? onSelectProject(item.projectId, 'phases')
                       : navigate('/general-tasks')
                   }
                   className="px-4 py-3 hover:bg-surface-hover/50 cursor-pointer space-y-1 transition-colors"
                 >
                   <div className="flex items-center justify-between gap-2 text-[10px]">
                     <span className="font-semibold uppercase tracking-wider text-muted truncate">
-                      {item.projectName} &middot; {item.kind === 'milestone' ? 'Milestone' : 'Task'}
+                      {item.projectName} &middot; Task
                     </span>
                     <span
                       className={`font-semibold tabular-nums shrink-0 ${

@@ -240,8 +240,7 @@ export const LeadershipDashboard: React.FC<LeadershipDashboardProps> = ({
             {actionRequiredCount}
           </div>
           <div className="text-xs text-muted tabular-nums">
-            {offTrackOrRiskCount} flagged proj &middot; {taskDist.overdue || 0} overdue &middot;{' '}
-            {leadershipHealth.pendingApprovalsCount || 0} approvals
+            {offTrackOrRiskCount} flagged proj &middot; {taskDist.overdue || 0} overdue
           </div>
         </button>
 
